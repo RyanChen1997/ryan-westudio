@@ -5,11 +5,11 @@
 <h1 align="center">把排版交给 AI，把时间留给内容</h1>
 
 <p align="center">
-  <strong>Ryan-WeStudio</strong> 是一个 AI 公众号排版 Skill，内置 22 套模板，帮你快速排好文章，支持后期微调。完成后可复制到公众号。
+  <strong><a href="https://westudio.airyanchen.cc/">Ryan-WeStudio</a></strong> 是一个 AI 公众号排版 Skill，内置 22 套模板，帮你快速排好文章，支持后期微调。完成后可复制到公众号。
 </p>
 
 <p align="center">
-  <a href="#安装方法">安装方法</a> · <a href="#如何使用">如何使用</a> · <a href="#开源版与-pro-版">开源版与 Pro 版</a> · <a href="#特色功能">特色功能</a> · <a href="#给-ai-agent-的安装指引">给 AI Agent 的安装指引</a>
+  <a href="#安装方法">安装方法</a> · <a href="#如何使用">如何使用</a> · <a href="#开源版与-pro-版">开源版与 Pro 版</a> · <a href="#特色功能">特色功能</a>
 </p>
 
 ## 安装方法
