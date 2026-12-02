@@ -1,12 +1,12 @@
 {
   "name": "ryan-westudio",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "本地 Tiptap 公众号协作编辑器",
   "scripts": {
     "build": "vite build",
     "start": "node scripts/editor.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs && node tests/block-ui-browser.mjs && node tests/fixes-browser.mjs && node tests/paiban-browser.mjs"
+    "test:browser": "node tests/browser.mjs && node tests/block-ui-browser.mjs && node tests/fixes-browser.mjs && node tests/paiban-browser.mjs && node tests/paste-layout-browser.mjs"
   },
   "keywords": [],
   "author": "",

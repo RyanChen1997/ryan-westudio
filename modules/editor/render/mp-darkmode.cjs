@@ -379,7 +379,10 @@ function simulateDark(html) {
     let newAttrs = attrs;
     let elBg = null;
     if (styleMatch) {
-      const styleStr = styleMatch.value;
+      // A design PNG is opaque data, not CSS: its MIME separator is not a
+      // declaration boundary, and its payload must never be color-mapped.
+      const pngs = [];
+      const styleStr = styleMatch.value.replace(/data:image\/png;base64,[a-z\d+/=]+/gi, uri => `\u0002${pngs.push(uri) - 1}\u0002`);
       const pairs = parseStyle(styleStr);
       const mapped = [];
       let firstBg = null;
@@ -393,7 +396,8 @@ function simulateDark(html) {
         }
       }
       if (firstBg) elBg = firstBg;
-      newAttrs = attrs.slice(0, styleMatch.start) + mapped.join('; ') + attrs.slice(styleMatch.end);
+      const style = mapped.join('; ').replace(/\u0002(\d+)\u0002/g, (_, i) => pngs[i]);
+      newAttrs = attrs.slice(0, styleMatch.start) + style + attrs.slice(styleMatch.end);
     }
 
     out += `<${m[1]}${tag}${newAttrs}${selfClose ? '/' : ''}>`;

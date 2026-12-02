@@ -17,13 +17,13 @@ installDOM();
 const run = (session, ...operations) => session.execute({ expectedRevision: session.revision, operations });
 const firstParagraph = session => session.snapshot().nodes.find(n => n.type === 'paragraph');
 
-test('registry ships exactly the 22 selected templates', async () => {
+test('registry ships exactly the 23 selected templates', async () => {
   assert.deepEqual(templates.map(t => t.id), [
     'apricot-notes', 'bci-weekly', 'beijing-art-calendar', 'blue-sequence', 'ceramic-exhibition',
     'cinnabar-chapters', 'coffee-dialogue', 'cosmos-story', 'cyan-report', 'moonlit-copybook',
     'palace-guide', 'pingshan-blue-gold', 'sakura-campus', 'spring-art-guide', 'wycombe-picnic',
     'xiaomi-keynote', 'seneasy-lilac-notes', 'seneasy-blue-rule', 'violet-field-notes',
-    'amber-festival', 'blue-swatches', 'pine-orange-poster',
+    'amber-festival', 'blue-swatches', 'pine-orange-poster', 'ink-chapter',
   ]);
   for (const id of ['elegant-minimal', 'wechat-blue-yellow', 'user-seneasy-starlight', 'user-violet-field-notes']) assert.throws(() => getTemplate(id), /未知模板/);
   assert.equal(recommendTemplate('日常笔记'), DEFAULT_TEMPLATE_ID);
@@ -293,12 +293,12 @@ test('store: retired presets migrate once without rewriting article content or u
   for (const [retired, replacement] of [
     ['elegant-minimal', DEFAULT_TEMPLATE_ID], ['wechat-blue-yellow', TECH_TEMPLATE_ID], ['user-seneasy-starlight', DEFAULT_TEMPLATE_ID], ['jade-docs', DEFAULT_TEMPLATE_ID],
     ['user-violet-field-notes', 'violet-field-notes'], ['user-amber-festival', 'amber-festival'],
-    ['user-blue-swatches', 'blue-swatches'], ['user-pine-orange-poster', 'pine-orange-poster'],
+    ['user-blue-swatches', 'blue-swatches'], ['user-pine-orange-poster', 'pine-orange-poster'], ['user-ink-chapter', 'ink-chapter'],
   ]) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'wechat-retired-preset-'));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     const markdown = '# 标题\n\n保留的正文。\n\n## 小节\n\n原有章节。\n';
-    const templateId = ['amber-festival', 'blue-swatches', 'pine-orange-poster'].includes(replacement) ? replacement : undefined;
+    const templateId = ['amber-festival', 'blue-swatches', 'pine-orange-poster', 'ink-chapter'].includes(replacement) ? replacement : undefined;
     const store = new ProjectStore(directory), initial = await store.open({ markdown, sourceMarkdown: markdown, templateId });
     const asset = await store.addAsset(await fs.readFile('fixtures/article-sample.png'));
     const session = new EditorSession(initial);

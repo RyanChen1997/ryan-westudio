@@ -21,11 +21,13 @@ import amberFestival from './presets/amber-festival/index.mjs';
 import blueSwatches from './presets/blue-swatches/index.mjs';
 import pineOrangePoster from './presets/pine-orange-poster/index.mjs';
 
+import inkChapter from './presets/ink-chapter/index.mjs';
+
 export const templates = Object.freeze([
   apricotNotes, bciWeekly, beijingArtCalendar, blueSequence, ceramicExhibition, cinnabarChapters,
   coffeeDialogue, cosmosStory, cyanReport, moonlitCopybook, palaceGuide, pingshanBlueGold,
   sakuraCampus, springArtGuide, wycombePicnic, xiaomiKeynote, lilacNotes, blueRule, violetFieldNotes,
-  amberFestival, blueSwatches, pineOrangePoster,
+  amberFestival, blueSwatches, pineOrangePoster, inkChapter,
 ]);
 const byId = new Map(templates.map(template => [template.id, template]));
 if (byId.size !== templates.length) throw new Error('模板 ID 重复');
@@ -44,6 +46,7 @@ export function replacementTemplateId(id) {
   if (id === 'user-violet-field-notes') return violetFieldNotes.id;
   if (id === 'user-amber-festival') return amberFestival.id;
   if (id === 'user-blue-swatches') return blueSwatches.id;
+  if (id === 'user-ink-chapter') return inkChapter.id;
   if (id === 'user-pine-orange-poster') return pineOrangePoster.id;
   return id === 'wechat-blue-yellow' ? TECH_TEMPLATE_ID : DEFAULT_TEMPLATE_ID;
 }
