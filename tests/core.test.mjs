@@ -48,6 +48,30 @@ test('markdown: semantic roundtrip title, Chinese, nested lists, code, captions 
   assert.deepEqual(semantics(again), semantics(doc));
   assert.equal(toMarkdown(again), toMarkdown(doc));
 });
+test('markdown: preserve punctuation inside emphasis and literal ATX heading endings', () => {
+  const text = (value, ...marks) => ({ type: 'text', text: value, ...(marks.length && { marks: marks.map(type => ({ type })) }) });
+  const roundtrip = doc => {
+    const md = toMarkdown(doc), restored = parseMarkdown(md);
+    assert.deepEqual(semantics(restored), semantics(doc), md);
+    assert.equal(toMarkdown(restored), md);
+  };
+  for (const input of ['# 标题', '段落', '> 引用', '- 列表', '| 表头 |\n| --- |\n| 单元格 |']) {
+    for (const marks of [['bold'], ['italic'], ['bold', 'italic']]) {
+      const doc = parseMarkdown(input);
+      let block = doc.content.at(-1);
+      while (block.content[0].type !== 'text') block = block.content.at(-1);
+      block.content = [text('下一步'), text('准备：', ...marks), text('工'), text('（确认）', ...marks), text('𠮷')];
+      roundtrip(doc);
+    }
+  }
+  for (const title of ['版本 #', '版本 ###', '###', '  标题 ', 'C#']) {
+    const doc = parseMarkdown('# 初稿'); doc.content[0].content = [text(title)]; roundtrip(doc);
+  }
+  // Already valid snapshots must remain byte-identical for ProjectStore.open().
+  for (const body of ['# 下一步**准备**工作', '# 提示：**准备：** 工作', '正文 `a**b` 和 \\*\\*星号', '> **（注）**。']) {
+    assert.equal(toMarkdown(parseMarkdown(body)), `---\ntitle: ""\n---\n\n${body}\n`);
+  }
+});
 test('session: layout lock filters native transactions but allows authenticated AI execution', t => {
   const session = new EditorSession(snapshot(), { layoutLocked: true });
   t.after(() => session.destroy());

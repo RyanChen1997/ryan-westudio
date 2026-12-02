@@ -159,8 +159,55 @@ export function parseMarkdown(markdown, templateId = DEFAULT_TEMPLATE_ID) {
   if (!doc.content.length) doc.content.push({ type: 'paragraph' });
   return doc;
 }
+const entity = char => `&#${char.codePointAt(0)};`;
+// Record only delimiters written by the serializer, never literal stars, code or URLs.
+function emphasis(spec) {
+  const marker = (stars, side) => state => {
+    state.write(); // Flush any pending block/indent before taking the offset.
+    const start = state.out.length, runs = state.emphasisRuns;
+    let run = runs.at(-1);
+    if (run?.end !== start) { run = { start }; runs.push(run); }
+    run.end = start + stars.length;
+    run[side] = true;
+    return stars;
+  };
+  return { ...spec, open: marker(spec.open, 'open'), close: marker(spec.close, 'close') };
+}
+function renderInline(state, node, fromBlockStart) {
+  const runs = state.emphasisRuns = [];
+  state.renderInline(node, fromBlockStart);
+  if (!runs.length) return;
+  const raw = state.out, escapes = new Map();
+  const punct = char => parser.utils.isMdAsciiPunct(char.codePointAt(0)) || parser.utils.isPunctChar(char);
+  const word = char => !parser.utils.isWhiteSpace(char.codePointAt(0)) && !punct(char);
+  for (const { start, end, open, close } of runs) {
+    const left = [...raw.slice(Math.max(0, start - 2), start)].at(-1) ?? ' ';
+    const right = String.fromCodePoint(raw.codePointAt(end) ?? 32);
+    // A numeric reference makes the *outside* neighbor punctuation in Markdown
+    // source (& or ;), without adding a character or moving the emphasis boundary.
+    if (open && punct(right) && word(left)) escapes.set(start - left.length, left);
+    if (close && punct(left) && word(right)) escapes.set(end, right);
+  }
+  if (!escapes.size) return;
+  let cursor = 0;
+  const parts = [];
+  for (const [at, char] of escapes) {
+    parts.push(raw.slice(cursor, at), entity(char)); cursor = at + char.length;
+  }
+  state.out = parts.join('') + raw.slice(cursor);
+}
 const serializer = new MarkdownSerializer({
-  paragraph: defaults.nodes.paragraph, heading: defaults.nodes.heading,
+  paragraph(state, node) { renderInline(state, node, true); state.closeBlock(node); },
+  heading(state, node) {
+    state.write('#'.repeat(node.attrs.level) + ' ');
+    const start = state.out.length;
+    renderInline(state, node, false);
+    // ATX headings strip edge blanks and optional closing hashes.
+    const body = state.out.slice(start).replace(/^[ \t]+|[ \t]+$/g, s => [...s].map(entity).join(''))
+      .replace(/(^|[ \t])#(?=#*$)/, '$1\\#');
+    state.out = state.out.slice(0, start) + body;
+    state.closeBlock(node);
+  },
   blockquote: defaults.nodes.blockquote, horizontalRule: defaults.nodes.horizontal_rule,
   hardBreak: defaults.nodes.hard_break, text: defaults.nodes.text,
   listItem: defaults.nodes.list_item,
@@ -186,7 +233,7 @@ const serializer = new MarkdownSerializer({
       const cells = [], alignment = [];
       row.forEach(cell => {
         const inline = new MarkdownSerializerState(state.nodes, state.marks, state.options);
-        inline.renderInline(cell, false);
+        renderInline(inline, cell, false);
         cells.push(inline.out.replace(/\|/g, '\\|').replace(/^\s+|\s+$/g, spaces => Array.from(spaces, char => `&#${char.charCodeAt(0)};`).join('')));
         alignment.push({ left: ':---', center: ':---:', right: '---:' }[cell.attrs.align] || '---');
       });
@@ -195,7 +242,7 @@ const serializer = new MarkdownSerializer({
     });
     state.closeBlock(node);
   },
-}, { bold: defaults.marks.strong, italic: defaults.marks.em, code: defaults.marks.code, link: defaults.marks.link }, { hardBreakNodeName: 'hardBreak', escapeExtraCharacters: /[&:]/g });
+}, { bold: emphasis(defaults.marks.strong), italic: emphasis(defaults.marks.em), code: defaults.marks.code, link: defaults.marks.link }, { hardBreakNodeName: 'hardBreak', escapeExtraCharacters: /[&:]/g });
 export function toMarkdown(doc) {
   const content = schema().nodeFromJSON(semantics(doc, { stripWhitespaceMarks: false }));
   const digest = doc.attrs?.digest ? `\ndigest: ${JSON.stringify(doc.attrs.digest)}` : '';
