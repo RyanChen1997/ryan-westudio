@@ -180,18 +180,24 @@ function renderInline(state, node, fromBlockStart) {
   const raw = state.out, escapes = new Map();
   const punct = char => parser.utils.isMdAsciiPunct(char.codePointAt(0)) || parser.utils.isPunctChar(char);
   const word = char => !parser.utils.isWhiteSpace(char.codePointAt(0)) && !punct(char);
-  for (const { start, end, open, close } of runs) {
+  // A reference is punctuation at both ends (&...;). When two delimiters share
+  // one text character, escaping it can affect the other delimiter too. Edges
+  // form a line: propagate close requirements rightward and opens leftward.
+  const boundaries = runs.map(({ start, end, open, close }) => {
     const left = [...raw.slice(Math.max(0, start - 2), start)].at(-1) ?? ' ';
     const right = String.fromCodePoint(raw.codePointAt(end) ?? 32);
-    // A numeric reference makes the *outside* neighbor punctuation in Markdown
-    // source (& or ;), without adding a character or moving the emphasis boundary.
-    if (open && punct(right) && word(left)) escapes.set(start - left.length, left);
-    if (close && punct(left) && word(right)) escapes.set(end, right);
+    return { left, right, before: start - left.length, after: end, open, close };
+  });
+  for (const { left, right, before, after, close } of boundaries) {
+    if (close && (escapes.has(before) || punct(left)) && word(right)) escapes.set(after, right);
+  }
+  for (const { left, right, before, after, open } of boundaries.reverse()) {
+    if (open && (escapes.has(after) || punct(right)) && word(left)) escapes.set(before, left);
   }
   if (!escapes.size) return;
   let cursor = 0;
   const parts = [];
-  for (const [at, char] of escapes) {
+  for (const [at, char] of [...escapes].sort(([a], [b]) => a - b)) {
     parts.push(raw.slice(cursor, at), entity(char)); cursor = at + char.length;
   }
   state.out = parts.join('') + raw.slice(cursor);

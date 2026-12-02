@@ -13,7 +13,7 @@ const evidence = process.env.EVIDENCE_DIR || await fs.mkdtemp(path.join(os.tmpdi
 await fs.mkdir(evidence, { recursive: true });
 let runtime, browser;
 try {
-  const sourceMarkdown = await fs.readFile('fixtures/editor-smoke.md', 'utf8') + '\n# 下一步**准备**工作\n';
+  const sourceMarkdown = await fs.readFile('fixtures/editor-smoke.md', 'utf8') + '\n# 下一步**准备**工作\n\nv*x**y**z*w\n';
   runtime = await createEditorServer({ project, port: 0, markdown: sourceMarkdown, sourceMarkdown, templateId: DEFAULT_TEMPLATE_ID,
     startLayoutLocked: true });
   const changedMargin = getTemplate(DEFAULT_TEMPLATE_ID).layout.pageMargin + 1;
@@ -421,12 +421,17 @@ try {
   clipboardPage.on('pageerror', error => errors.push(error.message));
   await clipboardPage.goto(`${runtime.url}/#token=${runtime.token}`);
   await clipboardPage.locator('.tiptap').waitFor();
-  const emphasis = clipboardPage.locator('.tiptap strong').filter({ hasText: /^准备$/ });
-  await emphasis.click();
-  await emphasis.evaluate(el => getSelection().collapse(el.firstChild, el.firstChild.length));
-  const nextRevision = (await snapshot()).revision + 1;
-  await clipboardPage.keyboard.insertText('：');
-  await clipboardPage.getByText(`已保存 · Markdown 已同步 · r${nextRevision}`, { exact: true }).waitFor();
+  for (const text of [/^准备$/, /^y$/]) {
+    const emphasis = clipboardPage.locator('.tiptap strong').filter({ hasText: text });
+    await emphasis.click();
+    await emphasis.evaluate(el => {
+      const range = document.createRange(); range.selectNodeContents(el); range.collapse(false);
+      const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    });
+    const nextRevision = (await snapshot()).revision + 1;
+    await clipboardPage.keyboard.insertText('：');
+    await clipboardPage.getByText(`已保存 · Markdown 已同步 · r${nextRevision}`, { exact: true }).waitFor();
+  }
   await clipboardPage.reload();
   await clipboardPage.locator('.tiptap strong').filter({ hasText: /^准备：$/ }).waitFor();
   await clipboardPage.getByRole('button', { name: '复制到公众号', exact: true }).click();
@@ -438,7 +443,9 @@ try {
   const latestClipboardExport = await request('export', { expectedRevision: (await snapshot()).revision });
   assert.equal(latestClipboardExport.status, 200);
   assert.equal(load(actualClipboard, null, false).html(), load(latestClipboardExport.data.html, null, false).html());
-  assert.equal(load(actualClipboard)('strong').filter((_i, el) => el.children[0]?.data === '准备：').length, 1);
+  const copied = load(actualClipboard);
+  for (const text of ['准备：', 'y：']) assert.equal(copied('strong').filter((_i, el) => copied(el).text() === text).length, 1);
+  assert.equal(copied('em').text().includes('xy：z'), true);
   assert.match(actualClipboard, /GUI文字探针/); assert.match(actualClipboard, /data:image\/png;base64,/);
   await fs.writeFile(path.join(evidence, 'real-clipboard.html'), actualClipboard);
   assert.deepEqual(errors, []);

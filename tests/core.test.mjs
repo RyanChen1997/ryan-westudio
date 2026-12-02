@@ -64,6 +64,13 @@ test('markdown: preserve punctuation inside emphasis and literal ATX heading end
       roundtrip(doc);
     }
   }
+  // Encoding a single character between nested delimiters must not strand the
+  // outer opener/closer. Exercise propagation in both directions and together.
+  for (const edited of ['y：', '：y', '（y）']) {
+    const doc = parseMarkdown('v*x**y**z*w');
+    doc.content[0].content.find(child => child.text === 'y').text = edited;
+    roundtrip(doc);
+  }
   for (const title of ['版本 #', '版本 ###', '###', '  标题 ', 'C#']) {
     const doc = parseMarkdown('# 初稿'); doc.content[0].content = [text(title)]; roundtrip(doc);
   }
