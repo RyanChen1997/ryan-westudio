@@ -2,6 +2,7 @@ import { getTemplate } from '../../templates/registry.mjs';
 import { arrangePanels, topLevelBlocks } from './panels.mjs';
 import { codeBlockInnerStyle, decorationImageStyle, joinCSS, visualCSS } from './visual-style.mjs';
 import { cellAlignment, tableStyles } from '../core/table.mjs';
+import { photoLayout } from '../core/insert-presets.mjs';
 import { IMAGE_SCALE_MAX } from '../core/image-scale.mjs';
 
 // A slot tree contains only renderer-owned elements, declared CSS, and named slots.
@@ -100,6 +101,15 @@ export function presentation(input, { arrange = true } = {}) {
       if (a.fontSize || a.color) tree = mapTree(tree, item => isTextSlot(item) ? element(item[0], joinCSS(item[1], visualCSS({ fontSize: a.fontSize, color: a.color })), item[2], item[3]) : item);
     } else if (type === 'paragraph') {
       tree = list?.first ? element('span', 'display:inline;', ['$text']) : role[last ? 'paragraphLast' : 'paragraph'];
+    } else if (type === 'photoGroup') {
+      const columns = photoLayout(a.layout).rows.flatMap(n => Array(n).fill(n));
+      tree = element('section', 'display:block;width:100%;font-size:0;line-height:0;margin:16px 0;text-align:left;text-indent:0;letter-spacing:0', ['$children']);
+      inside = children.map((child, i) => {
+        const cols = columns[i], ratio = cols === 1 ? '16 / 9' : cols === 3 ? '1 / 1' : '4 / 3';
+        const photo = element('img', `display:block;width:${child.attrs.scale ?? 100}%;aspect-ratio:${ratio};object-fit:cover;object-position:${child.attrs.cropX ?? 50}% ${child.attrs.cropY ?? 50}%;margin:0 auto;height:auto`, [], { src: '$image' });
+        return { node: child, inside: [], templateId: template.id, tree: element('section', joinCSS(`display:inline-block;box-sizing:border-box;vertical-align:top;width:${100 / cols}%;padding:3px`, visualCSS(child.attrs)), [photo,
+          ...(child.attrs.caption ? [element('p', fallbackTokens.caption + 'line-height:1.5;margin:4px 0;', ['$caption'])] : [])]) };
+      });
     } else if (type === 'blockquote' || type === 'card') {
       const kind = type === 'blockquote' ? 'quote' : 'card';
       const childContext = kind === 'card' && (context === 'quote' || context === 'quotedCard') ? 'quotedCard' : kind;

@@ -266,7 +266,7 @@ export function semantics(doc, { stripWhitespaceMarks = true } = {}) {
     const marks = (node.marks || []).filter(m => m.type !== 'visual').map(m => m.type === 'link' ? { type: m.type, attrs: { href: m.attrs.href } } : { type: m.type }).sort((a,b) => a.type.localeCompare(b.type));
     if (marks.length) result.marks = marks;
     const content = [];
-    const children = (node.content || []).flatMap(child => child.type === 'designPanel' ? child.content || [] : [child]);
+    const children = (node.content || []).flatMap(child => child.type === 'designPanel' ? child.content || [] : [child]).flatMap(n => n.type === 'photoGroup' ? n.content : [n]);
     for (const child of children.map(clean).filter(Boolean)) {
       const pieces = stripWhitespaceMarks && child.type === 'text' && child.marks?.some(m => ['bold', 'italic'].includes(m.type))
         ? child.text.split(/(\s+)/).filter(Boolean).map(text => {

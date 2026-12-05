@@ -4,10 +4,11 @@ import { Plugin } from '@tiptap/pm/state';
 import { DesignPanel, TemplateLayout, importedNodeView } from './template-layout.mjs';
 import { tableExtensions, tableNames } from './table.mjs';
 import { DEFAULT_TEMPLATE_ID } from '../../templates/registry.mjs';
+import { photoLayout } from './insert-presets.mjs';
 import { validateImageScale } from './image-scale.mjs';
 import { visualCSS, decorationImageStyle } from '../render/visual-style.mjs';
 export { visualCSS } from '../render/visual-style.mjs';
-export const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'horizontalRule', 'image', 'card', 'decoration', ...tableNames];
+export const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'horizontalRule', 'image', 'photoGroup', 'card', 'decoration', ...tableNames];
 export const visualKeys = ['fontSize', 'color', 'borderColor', 'borderWidth'];
 export const MAX_PAGE_MARGIN = 80;
 export function validatePageMargin(value) {
@@ -62,17 +63,36 @@ const ArticleDocument = Node.create({
     templateId: { default: DEFAULT_TEMPLATE_ID }, pageMargin: { default: null },
   }),
 });
+export function validateCropPercent(value) {
+  if (!Number.isInteger(value) || value < 0 || value > 100) throw new Error('图片取景位置须为 0–100 的整数');
+}
+function cropCoordinate(key, attribute) {
+  return { default: 50, validate: validateCropPercent,
+    parseHTML: el => { const value = el.getAttribute(attribute); return /^(?:\d{1,2}|100)$/.test(value) ? Number(value) : 50; },
+    renderHTML: attrs => attrs[key] === 50 ? {} : { [attribute]: attrs[key] },
+  };
+}
 const ArticleImage = Node.create({
   name: 'image', group: 'block', atom: true, draggable: true,
   addAttributes: () => ({
-    src: { default: '' }, alt: { default: '' }, caption: { default: '' },
+    src: { default: '', parseHTML: el => `asset:${el.querySelector('img')?.getAttribute('src')?.slice(8)}` },
+    alt: { default: '', parseHTML: el => el.querySelector('img')?.alt || '' },
+    caption: { default: '', parseHTML: el => el.querySelector('figcaption')?.textContent || '' },
+    cropX: cropCoordinate('cropX', 'data-crop-x'), cropY: cropCoordinate('cropY', 'data-crop-y'),
     scale: { default: null, rendered: false, validate: value => { if (value !== null) validateImageScale(value); } },
   }),
-  parseHTML: () => [{ tag: 'figure[data-article-image]' }],
+  parseHTML: () => [{ tag: 'figure[data-article-image]', getAttrs: el =>
+    /^\/assets\/[a-f0-9]{64}$/.test(el.querySelector('img')?.getAttribute('src')) ? {} : false }],
   renderHTML({ HTMLAttributes }) {
     const { src, alt, caption, ...rest } = HTMLAttributes;
     return ['figure', mergeAttributes(rest, { 'data-article-image': '' }), ['img', { src: src.startsWith('asset:') ? `/assets/${src.slice(6)}` : src, alt }], ['figcaption', {}, caption]];
   },
+});
+const PhotoGroup = Node.create({
+  name: 'photoGroup', group: 'block', content: 'image{2,4}', isolating: true,
+  addAttributes: () => ({ layout: { default: 'pair', validate: id => { if (!photoLayout(id) || id === 'single') throw new Error('未知图组版式'); } } }),
+  parseHTML: () => [{ tag: 'section[data-photo-group]', getAttrs: el => photoLayout(el.getAttribute('layout')) ? {} : false }],
+  renderHTML: ({ HTMLAttributes }) => ['section', mergeAttributes(HTMLAttributes, { 'data-photo-group': '' }), 0],
 });
 const SemanticCard = Node.create({
   name: 'card', group: 'block', content: 'block+', defining: true, isolating: true,
@@ -121,7 +141,7 @@ const VisualMark = Mark.create({
   renderHTML: ({ HTMLAttributes }) => ['span', { 'data-visual': '', style: visualCSS(HTMLAttributes) }, 0],
 });
 export function extensions() {
-  return [StarterKit.configure({ document: false, trailingNode: false, heading: { levels: [1, 2, 3, 4] }, strike: false, underline: false, link: { openOnClick: false } }), ArticleDocument, IdentityAndDesign, ArticleImage, SemanticCard, Decoration, VisualMark, ...tableExtensions, DesignPanel, TemplateLayout];
+  return [StarterKit.configure({ document: false, trailingNode: false, heading: { levels: [1, 2, 3, 4] }, strike: false, underline: false, link: { openOnClick: false } }), ArticleDocument, IdentityAndDesign, ArticleImage, PhotoGroup, SemanticCard, Decoration, VisualMark, ...tableExtensions, DesignPanel, TemplateLayout];
 }
 export function schema() { return getSchema(extensions()); }
 export function assignIds(json) {

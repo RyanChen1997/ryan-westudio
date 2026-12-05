@@ -21,6 +21,7 @@ import { BlockControls } from './BlockControls.jsx';
 import { ArticleOutline } from './ArticleOutline.jsx';
 import { appearanceCSS } from './appearance.mjs';
 import { connectEditor } from './bridge.mjs';
+import { PhotoReplaceLayer } from './PhotoReplaceLayer.jsx';
 import { ProPromotion, ProPromotionTab } from './ProPromotion.jsx';
 
 function ToolButton({ label, icon, active, ...props }) {
@@ -134,10 +135,12 @@ export default function EditorFrame() {
       setStatus(`已复制 r${result.revision}，请在公众号编辑器粘贴，补标题与封面后由你发布。`);
     } finally { setCopying(false); }
   }
-  function chooseImage() {
+  function chooseImage(nodeId) {
     action(() => {
-      uploadTarget.current = { session: api.session, epoch: uploadEpoch.current, nodeId: image?.id, afterId: selected?.id,
-        imageVersion: image ? api.session.imageVersion(image.id) : undefined };
+      if (nodeId) api.session.execute({ expectedRevision: api.session.revision, operations: [{ type: 'select', nodeId, node: true }] });
+      const target = nodeId ? api.session.snapshot().nodes.find(n => n.id === nodeId) : image;
+      uploadTarget.current = { session: api.session, epoch: uploadEpoch.current, nodeId: target?.id, needsAlt: !target?.attrs.alt, afterId: selected?.id,
+        imageVersion: target ? api.session.imageVersion(target.id) : undefined };
       uploadRef.current.click();
     });
   }
@@ -165,7 +168,7 @@ export default function EditorFrame() {
       const asset = await api.upload(file);
       if (!current()) return;
       session.execute({ expectedRevision: session.revision, operations: [nodeId ?
-        { type: 'replaceImage', nodeId, assetId: asset.id, expectedImageVersion: imageVersion } :
+        { type: 'replaceImage', nodeId, assetId: asset.id, expectedImageVersion: imageVersion, ...(target.needsAlt && { alt: file.name }) } :
         { type: 'insertBlock', block: 'image', assetId: asset.id, afterId, alt: file.name }] });
     } catch (error) { if (current()) setError(error.message); }
   }
@@ -222,12 +225,14 @@ export default function EditorFrame() {
             <ToolButton label="引用" icon={<Quote size={16} />} isDisabled={layoutLocked} onClick={() => execute({ type: 'toggleQuote' })} />
             <ToolButton label="无序列表" icon={<List size={17} />} isDisabled={layoutLocked} onClick={() => execute({ type: 'toggleList', kind: 'bullet' })} />
             <ToolButton label="有序列表" icon={<ListOrdered size={17} />} isDisabled={layoutLocked} onClick={() => execute({ type: 'toggleList', kind: 'ordered' })} />
-            <ToolButton label={image ? '替换选中图片' : '插入本地图片'} icon={<ImagePlus size={17} />} isDisabled={layoutLocked} onClick={chooseImage} />
+            <ToolButton label={image ? '替换选中图片' : '插入本地图片'} icon={<ImagePlus size={17} />} isDisabled={layoutLocked} onClick={() => chooseImage(image?.id)} />
             {layoutLocked && <Text id={layoutNoticeId} className="layout-lock-notice" role="status">
               <LockKeyhole size={14} aria-hidden="true" />AI 正在排版，暂时不能编辑或复制。
             </Text>}
           </Section>
-          <Section padding={0} className={night ? 'editor-body editor-hidden' : 'editor-body'}><EditorContent editor={editor} /></Section>
+          <Section padding={0} className={night ? 'editor-body editor-hidden' : 'editor-body'}><EditorContent editor={editor} />
+            {!night && !layoutLocked && !promotionOpen && editor.isEditable && <PhotoReplaceLayer editor={editor} snapshot={snapshot} onChoose={chooseImage} onPosition={execute} />}
+          </Section>
           {night && <NightReading html={nightHTML} night />}
         </Section>
         </Section>
@@ -279,7 +284,7 @@ export default function EditorFrame() {
       </Section>
     </Section>
     <ProPromotion open={promotionOpen && !layoutLocked} onOpenChange={setPromotionOpen} />
-    <BlockControls api={api} snapshot={snapshot} disabled={layoutLocked || night || !editor.isEditable} onError={setError} />
+    <BlockControls onShowPro={() => setPromotionOpen(true)} api={api} snapshot={snapshot} disabled={layoutLocked || night || !editor.isEditable} onError={setError} />
     <ArticleOutline api={api} snapshot={snapshot} night={night} />
     <input ref={uploadRef} className="editor-hidden" aria-label="上传图片" type="file" disabled={layoutLocked} accept="image/png,image/jpeg,image/webp,image/gif" onChange={upload} onCancel={() => { uploadTarget.current = null; }} />
   </>);

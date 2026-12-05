@@ -8,6 +8,8 @@ import { Text } from '@astryxdesign/core/Text';
 import { ArrowDown, ArrowUp, Check, GripVertical, ImagePlus, Info, Minus, Pilcrow, Quote, Scaling, Trash2 } from 'lucide-react';
 import { IMAGE_SCALE_MIN, IMAGE_SCALE_MAX, IMAGE_SCALE_STEP } from '../core/image-scale.mjs';
 import { articleViewportTop } from './appearance.mjs';
+import { ExtraStylesMenu } from './ExtraStylesMenu.jsx';
+import { insertPhotoLayout } from './photo-placeholder.mjs';
 
 const HANDLE_SIZE = 28;
 const RESIZE_LABEL = '调整图片大小';
@@ -37,6 +39,8 @@ function blockAt(editor, target, x, y) {
   const root = editor.view.dom;
   if (!(target instanceof Element) || !root.contains(target)) return null;
   let block = target.closest('[data-node-id]');
+  const group = block?.closest('[data-article-node="photoGroup"]');
+  if (group) return group; // The handle acts on the layout; clicking a photo still selects it for replacement.
   if (block?.matches('[data-article-node="image"]')) return block;
   const list = block?.closest('li,[data-article-node="listItem"]')?.closest('ul[data-node-id],ol[data-node-id],[data-article-node="bulletList"],[data-article-node="orderedList"]');
   if (list) block = list;
@@ -52,7 +56,7 @@ function blockAt(editor, target, x, y) {
   return block?.dataset.nodeId ? block : null;
 }
 function menuItems(menu) {
-  return [...(menu?.querySelectorAll('[role="menuitem"]') || [])].filter(item => !item.disabled && item.getAttribute('aria-disabled') !== 'true');
+  return [...(menu?.querySelectorAll('[role="menuitem"]') || [])].filter(item => item.closest('[role="menu"]') === menu && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
 }
 function navigateMenu(event, menu = event.currentTarget) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -71,12 +75,15 @@ function ImageSizeControl({ scale, onResize }) {
     onChange={setDraft} onChangeEnd={value => { setDraft(null); onResize(value); }} />;
 }
 
-export function BlockControls({ api, snapshot, disabled, onError }) {
+export function BlockControls({ api, snapshot, disabled, onError, onShowPro }) {
   const [target, setTarget] = useState(null), [phase, setPhase] = useState(null), [uploading, setUploading] = useState(false);
-  const handle = useRef(null), menu = useRef(null), fileInput = useRef(null);
+  const handle = useRef(null), menu = useRef(null), extraTrigger = useRef(null);
+  const photoTrigger = useRef(null);
+  const [extras, setExtras] = useState(false);
+  const submenu = kind => ({ open: extras === kind, setOpen: value => setExtras(old => value ? kind : old === kind ? false : old) });
   const targetRef = useRef(null), phaseRef = useRef(null), uploadEpoch = useRef(0), keyboardMode = useRef(false);
   const live = useRef({ api, snapshot, disabled, onError }); live.current = { api, snapshot, disabled, onError };
-  function changePhase(value) { phaseRef.current = value; setPhase(value); }
+  function changePhase(value) { setExtras(false); phaseRef.current = value; setPhase(value); }
   function measure(id) {
     const { api, snapshot, disabled } = live.current, editor = api.session.editor;
     const block = !disabled && elementFor(api, snapshot, id), stage = editor.view.dom.closest('.editor-stage');
@@ -122,19 +129,18 @@ export function BlockControls({ api, snapshot, disabled, onError }) {
     } catch (error) { live.current.onError(error.message); }
   }
   function choose(block) {
-    if (block === 'image') { fileInput.current.click(); return; }
     try { run({ type: 'convertBlock', nodeId: targetRef.current.id, block, focus: true }); close(true); }
     catch (error) { live.current.onError(error.message); close(); }
   }
-  async function upload(event) {
-    const file = event.target.files?.[0]; event.target.value = '';
-    if (!file) { close(true); return; }
-    const id = targetRef.current?.id, epoch = ++uploadEpoch.current; setUploading(true);
+  async function pickPhotos(id) {
+    if (uploading) return;
+    const nodeId = targetRef.current.id, epoch = ++uploadEpoch.current;
+    const current = () => epoch === uploadEpoch.current;
+    setUploading(true); live.current.onError('');
     try {
-      const asset = await live.current.api.upload(file);
-      if (epoch !== uploadEpoch.current || !live.current.api.session.editor.isEditable) return;
-      run({ type: 'convertBlock', nodeId: id, block: 'image', assetId: asset.id, alt: file.name, focus: true }); close(true);
-    } catch (error) { if (epoch === uploadEpoch.current) { live.current.onError(error.message); close(); } }
+      await insertPhotoLayout(api, id, { type: 'convertBlock', nodeId }, current);
+      if (current()) close(true);
+    } catch (error) { if (current()) { live.current.onError(error.message); close(); } }
   }
   // Popover may mount/position its content after our phase changes. Focus the
   // actual visible phase, cancel obsolete callbacks, and never autofocus for a mouse click.
@@ -188,7 +194,13 @@ export function BlockControls({ api, snapshot, disabled, onError }) {
     };
     const keys = event => {
       if (!phaseRef.current) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }
+      if (event.key === 'Escape') {
+        event.preventDefault(); event.stopPropagation();
+        const active = [extraTrigger.current, photoTrigger.current].find(el => el?.getAttribute('aria-expanded') === 'true');
+        if (active) { setExtras(false); active.focus({ preventScroll: true }); }
+        else close(true);
+        return;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const owned = event.target === document.body || event.target === handle.current || root.contains(event.target);
       if (!owned || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key) || editor.view.composing) return;
@@ -230,11 +242,12 @@ export function BlockControls({ api, snapshot, disabled, onError }) {
         catch (error) { live.current.onError(error.message); }
       }} /> : phase === 'styles' ? <>
       <Text className="block-menu-caption">选择区块样式</Text>
-      {STYLES.map(([block, label, Icon]) => <Button key={block} label={label} role="menuitem" variant="ghost" className={`block-menu-item${block === 'paragraph' ? ' is-default' : ''}`}
+      {STYLES.map(([block, label, Icon]) => block === 'image' ? <ExtraStylesMenu photos key={block} {...submenu('photo')} trigger={photoTrigger} busy={!!uploading} onChoose={pickPhotos} /> : <Button key={block} label={label} role="menuitem" variant="ghost" className={`block-menu-item${block === 'paragraph' ? ' is-default' : ''}`}
         isDisabled={uploading} icon={<Icon size={16} />} onClick={() => choose(block)}>
         <Text className="block-menu-label">{label}{block === 'paragraph' && <Check size={13} />}</Text>
       </Button>)}
-      {uploading && <Text role="status" className="block-menu-caption">正在插入本地图片…</Text>}
+      <ExtraStylesMenu {...submenu('extras')} trigger={extraTrigger} busy={!!uploading} onChoose={() => { close(); onShowPro(); }} />
+      {uploading && <Text role="status" className="block-menu-caption">正在插入占位图…</Text>}
     </> : <>
       <Button label="删除此块" role="menuitem" variant="ghost" className="block-menu-item block-menu-delete" icon={<Trash2 size={15} />} onClick={() => {
         try { run({ type: 'deleteNode', nodeId: targetRef.current.id }); close(); targetRef.current = null; setTarget(null); } catch (error) { live.current.onError(error.message); }
@@ -255,6 +268,5 @@ export function BlockControls({ api, snapshot, disabled, onError }) {
     <Popover anchorRef={handle} isOpen={!!phase} onOpenChange={open => { if (!open) close(); else if (!phaseRef.current) changePhase('actions'); }}
       placement="end" alignment="start" width={phase === 'resize' ? 252 : 216} padding={2} role="none" label={label} hasCloseButton={false}
       hasAutoFocus={false} hasEscapeDismiss={false} presentation="popover" content={content} />
-    <input ref={fileInput} type="file" className="editor-hidden" aria-label="插入块图片" accept="image/png,image/jpeg,image/webp,image/gif" onChange={upload} onCancel={() => close(true)} />
   </>;
 }

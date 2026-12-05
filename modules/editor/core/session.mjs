@@ -1,7 +1,9 @@
 import { Editor } from '@tiptap/core';
 import { Plugin, TextSelection, NodeSelection } from '@tiptap/pm/state';
+import { NodeRange } from '@tiptap/pm/model';
+import { photoLayout, photoCount, validPhotoGroup } from './insert-presets.mjs';
 import { closeHistory } from '@tiptap/pm/history';
-import { extensions, assignIds, validateStyle, validatePageMargin, visualKeys } from './schema.mjs';
+import { extensions, assignIds, validateStyle, validatePageMargin, validateCropPercent, visualKeys } from './schema.mjs';
 import { IMAGE_SCALE_MAX, validateImageScale } from './image-scale.mjs';
 import { toMarkdown } from './markdown.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
@@ -50,11 +52,38 @@ function blockJSON(op, assets) {
   const text = op.text === undefined ? '' : requireString(op.text);
   const paragraph = { type: 'paragraph', content: inlineText(text) };
   if (op.block === 'paragraph') return paragraph;
+  if (op.block === 'photoGroup') {
+    const layout = photoLayout(op.layout);
+    if (!layout || layout.id === 'single' || !Array.isArray(op.images) || op.images.length !== photoCount(layout)) throw new SessionError('照片数量与版式不符');
+    return { type: 'photoGroup', attrs: { layout: layout.id }, content: op.images.map(image => blockJSON({ ...image, block: 'image' }, assets)) };
+  }
+  if (op.guide != null) throw new SessionError('此样式仅供 Pro 使用');
   if (op.block === 'card' || op.block === 'quote') return { type: op.block === 'quote' ? 'blockquote' : 'card', content: [paragraph] };
   if (op.block === 'decoration') return { type: 'decoration', attrs: { kind: 'butterfly' } };
   if (op.block === 'horizontalRule') return { type: 'horizontalRule' };
   if (op.block === 'image' && hasImageAsset(assets, op.assetId)) return { type: 'image', attrs: { src: `asset:${op.assetId}`, caption: op.caption === undefined ? '' : requireString(op.caption), alt: op.alt === undefined ? '' : requireString(op.alt) } };
   throw new SessionError('不支持的新块或资源不存在');
+}
+// Extract exactly the chosen placeholder, splitting enclosing panels/quotes/cards in order.
+function liftPlaceholder(tr, { pos, node }) {
+  const start = tr.doc.resolve(pos);
+  let depth = 0;
+  while (depth < start.depth && start.node(depth + 1).type.name === 'designPanel') depth++;
+  if (start.depth === depth) return pos;
+  for (let d = depth + 1; d <= start.depth; d++) {
+    if (['orderedList', 'bulletList', 'table'].includes(start.node(d).type.name)) throw new SessionError('整宽块不能拆开列表或表格，请从整个列表或表格的上方或下方插入');
+  }
+  tr.lift(new NodeRange(start, tr.doc.resolve(pos + node.nodeSize), start.depth), depth);
+  return locate(tr.doc, node.attrs.id).pos;
+}
+function invalidBlocks(doc, assets) {
+  let error;
+  doc.descendants(n => {
+    if (error) return false;
+    if (n.type.name==='photoGroup' && !validPhotoGroup(n)) error='图组照片与版式不一致，请替换单图或操作整个图组';
+    else if (n.type.name==='image' && n.attrs.src.startsWith('asset:') && !hasImageAsset(assets,n.attrs.src.slice(6))) error='图片未登记在资源表';
+  });
+  return error;
 }
 function focusBlock(tr, pos, node) {
   tr.setSelection(node.isAtom ? NodeSelection.create(tr.doc, pos) : TextSelection.near(tr.doc.resolve(pos + 1)));
@@ -82,7 +111,10 @@ export class EditorSession {
     this.editor = new Editor({
       element: element || document.createElement('div'), extensions: extensions(), content: doc,
       editable: !layoutLocked,
-      editorProps: { attributes: () => ({ 'aria-label': '文章正文', role: 'textbox', 'aria-multiline': 'true',
+      editorProps: { handlePaste: (_view, _event, slice) => {
+        let missing = false; slice.content.descendants(n => { if (n.type.name === 'image' && n.attrs.src.startsWith('asset:') && !hasImageAsset(this.assets,n.attrs.src.slice(6))) missing = true; });
+        return missing;
+      }, attributes: () => ({ 'aria-label': '文章正文', role: 'textbox', 'aria-multiline': 'true',
         'aria-readonly': String(this.#layoutLocked || !this.#connected) }) },
       onTransaction: ({ transaction }) => {
         if (!transaction.docChanged) return;
@@ -95,7 +127,7 @@ export class EditorSession {
     });
     this.editor.view.setProps({ plugins: [importedViewsPlugin] });
     this.editor.registerPlugin(new Plugin({
-      filterTransaction: tr => !tr.docChanged || this.#connected && (!this.#layoutLocked || this.#applyingAI),
+      filterTransaction: tr => !tr.docChanged || this.#connected && (!this.#layoutLocked || this.#applyingAI) && !invalidBlocks(tr.doc, this.assets),
     }));
     this.markdown = toMarkdown(this.editor.getJSON());
   }
@@ -209,18 +241,30 @@ export class EditorSession {
           case 'template': {
             getTemplate(op.templateId);
             // Delete from the end so all other positions remain valid.
-            const decorations = [];
+            const decorations = [], groups = [];
             tr.doc.descendants((node, pos) => {
+              if (node.type.name === 'photoGroup') groups.push(node.attrs.id);
               if (node.type.name === 'decoration') decorations.push({ pos, size: node.nodeSize });
               else if (node.attrs.id) tr.setNodeMarkup(pos, undefined, {
                 ...node.attrs, ...Object.fromEntries(visualKeys.map(k => [k, null])),
-                ...(node.type.name === 'image' && { scale: null }),
+                ...(node.type.name === 'image' && { scale: null, cropX: 50, cropY: 50 }),
               });
             });
             decorations.reverse().forEach(t => tr.delete(t.pos, t.pos + t.size));
+            for (const id of groups.reverse()) {
+              const { pos, node } = locate(tr.doc, id);
+              tr.replaceWith(pos, pos + node.nodeSize, node.content);
+            }
             tr.removeMark(0, tr.doc.content.size, this.editor.schema.marks.visual);
             tr.setDocAttribute('templateId', op.templateId);
             tr.setDocAttribute('pageMargin', null); break;
+          }
+          case 'positionPhoto': {
+            const { pos, node } = locate(tr.doc, op.nodeId);
+            if (node.type.name !== 'image' || tr.doc.resolve(pos).parent.type.name !== 'photoGroup') throw new SessionError('只能调整图组照片的取景');
+            validateCropPercent(op.x); validateCropPercent(op.y);
+            if (node.attrs.cropX !== op.x || node.attrs.cropY !== op.y) tr.setNodeMarkup(pos, undefined, { ...node.attrs, cropX: op.x, cropY: op.y });
+            break;
           }
           case 'resizeImage': {
             const t = locate(tr.doc, op.nodeId);
@@ -236,13 +280,22 @@ export class EditorSession {
             if (!hasImageAsset(this.assets, op.assetId)) throw new SessionError('资源不存在，请先上传');
             if (op.expectedImageVersion !== undefined && op.expectedImageVersion !== this.imageVersion(op.nodeId)) throw new SessionError('图片已被较新的操作更新，忽略过期替换', 409);
             tr.setMeta('imageWrites', [...(tr.getMeta('imageWrites') || []), op.nodeId]);
-            tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, src: `asset:${op.assetId}`, ...(op.caption !== undefined ? { caption: requireString(op.caption) } : {}), ...(op.alt !== undefined ? { alt: requireString(op.alt) } : {}) }); break;
+            tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, ...(t.node.attrs.src !== `asset:${op.assetId}` && { cropX: 50, cropY: 50 }), src: `asset:${op.assetId}`, ...(op.caption !== undefined ? { caption: requireString(op.caption) } : {}), ...(op.alt !== undefined ? { alt: requireString(op.alt) } : {}) }); break;
           }
           case 'insertBlock': {
             if (op.beforeId && op.afterId) throw new SessionError('beforeId 与 afterId 不能同时提供');
             const anchor = op.beforeId || op.afterId ? locate(tr.doc, op.beforeId || op.afterId) : null;
-            const pos = anchor ? anchor.pos + (op.beforeId ? 0 : anchor.node.nodeSize) : tr.doc.content.size;
+            let pos = anchor ? anchor.pos + (op.beforeId ? 0 : anchor.node.nodeSize) : tr.doc.content.size;
             const node = this.editor.schema.nodeFromJSON(assignIds(blockJSON(op, this.assets))); node.check();
+            if (node.type.name === 'photoGroup' && tr.doc.resolve(pos).depth) {
+              const slot = this.editor.schema.nodes.paragraph.create({ id: crypto.randomUUID() });
+              const $pos = tr.doc.resolve(pos);
+              if (!$pos.parent.canReplaceWith($pos.index(), $pos.index(), slot.type)) throw new SessionError('当前位置不能插入整宽块');
+              tr.insert(pos, slot); pos = liftPlaceholder(tr, { pos, node: slot });
+              tr.replaceWith(pos, pos + slot.nodeSize, node);
+              if (op.focus) focusBlock(tr, pos, node);
+              break;
+            }
             const resolved = tr.doc.resolve(pos), index = resolved.index();
             if (!resolved.parent.canReplaceWith(index, index, node.type)) throw new SessionError('当前位置不能插入该块');
             tr.insert(pos, node);
@@ -252,14 +305,15 @@ export class EditorSession {
           case 'convertBlock': {
             const target = locate(tr.doc, op.nodeId);
             if (target.node.type.name !== 'paragraph' || target.node.content.size) throw new SessionError('新增段落已被修改，不能覆盖其内容');
-            if (!['paragraph', 'quote', 'card', 'image', 'horizontalRule'].includes(op.block)) throw new SessionError('不支持的基础区块样式');
+            if (!['paragraph', 'quote', 'card', 'image', 'photoGroup', 'horizontalRule'].includes(op.block)) throw new SessionError('不支持的基础区块样式');
             if (op.block === 'paragraph') { if (op.focus) focusBlock(tr, target.pos, target.node); break; }
             const json = blockJSON(op, this.assets); json.attrs = { ...json.attrs, id: target.node.attrs.id };
             const node = this.editor.schema.nodeFromJSON(assignIds(json)); node.check();
-            const resolved = tr.doc.resolve(target.pos), index = resolved.index();
+            const pos = op.block === 'photoGroup' ? liftPlaceholder(tr, target) : target.pos;
+            const resolved = tr.doc.resolve(pos), index = resolved.index();
             if (!resolved.parent.canReplaceWith(index, index + 1, node.type)) throw new SessionError('当前位置不能转换为该样式');
-            tr.replaceWith(target.pos, target.pos + target.node.nodeSize, node);
-            if (op.focus) focusBlock(tr, target.pos, node);
+            tr.replaceWith(pos, pos + target.node.nodeSize, node);
+            if (op.focus) focusBlock(tr, pos, node);
             break;
           }
           case 'deleteNode': {
@@ -273,6 +327,7 @@ export class EditorSession {
     chain.command(({ tr }) => {
       tr.doc.check();
       validateTables(tr.doc);
+      const invalid = invalidBlocks(tr.doc, this.assets); if (invalid) throw new SessionError(invalid);
       return true;
     });
     const revision = this.revision;

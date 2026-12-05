@@ -108,7 +108,7 @@ function importedNodeView(node, _view, _getPos, descriptors) {
 
 const importedNodeViews = Object.fromEntries([
   'designPanel', 'paragraph', 'heading', 'blockquote', 'card', 'orderedList', 'bulletList', 'listItem',
-  'image', 'horizontalRule', 'codeBlock', 'table', 'tableRow', 'tableHeader', 'tableCell', 'decoration',
+  'image', 'photoGroup', 'horizontalRule', 'codeBlock', 'table', 'tableRow', 'tableHeader', 'tableCell', 'decoration',
 ].map(name => [name, importedNodeView]));
 
 // Direct view plugins survive React EditorContent's createNodeViews() remount.
