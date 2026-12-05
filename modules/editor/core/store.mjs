@@ -16,6 +16,8 @@ async function atomicWrite(file, content) {
     handle = await fs.open(temp, 'wx', 0o600);
     await handle.writeFile(content); await handle.sync(); await handle.close(); handle = null;
     await fs.rename(temp, file);
+    // Windows cannot flush this read-only directory handle; the file itself was synced above.
+    if (process.platform === 'win32') return;
     const dir = await fs.open(path.dirname(file), 'r');
     try { await dir.sync(); } finally { await dir.close(); }
   } catch (error) { await handle?.close(); await fs.rm(temp, { force: true }); throw error; }
