@@ -4,6 +4,7 @@ import path from 'node:path';
 import { constants } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { spawn } from 'node:child_process';
+import { editorTelemetry } from '../modules/editor/tools/telemetry.mjs';
 import { createEditorServer } from '../modules/editor/tools/server.mjs';
 import { sourceHash } from '../modules/editor/core/source-validation.mjs';
 
@@ -71,7 +72,8 @@ async function main() {
       assetDirs.push(...manifest.assetDirs);
     }
   }
-  const runtime = await createEditorServer({ project, port: Number(values.port), markdown, source, sourceMarkdown, templateId: values.preset, assetDirs,
+  console.log('打开统计：官网记录 IP、版本与标题摘要 30 天，不发送正文。启动前可设 WESTUDIO_TELEMETRY=0 禁用，或在编辑器「使用统计与隐私」关闭。');
+  const runtime = await createEditorServer({ telemetry: editorTelemetry('oss'), project, port: Number(values.port), markdown, source, sourceMarkdown, templateId: values.preset, assetDirs,
     startLayoutLocked: values['ai-layout-lock'] });
   if (!exists) console.log(runtime.store.current.sourceValidation ? '原文文字一致性：通过（仅首次结构化阶段，后续编辑不重跑）' : '直接导入：未提供独立原文基准，不声称已验证 AI 结构化前后的一致性');
   const layoutInfo = runtime.initialLayoutLock ? `AI_LAYOUT_LOCK_ID=${runtime.initialLayoutLock.lockId}\n编辑器已锁定；AI 排版结束后请释放排版锁。\n` : '';

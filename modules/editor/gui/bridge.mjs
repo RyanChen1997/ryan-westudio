@@ -79,7 +79,9 @@ export async function connectEditor({ onReady, onState, onStatus, onLayoutLock }
       } catch (error) { onStatus(`打开编辑器失败：${error.message}`); return; }
       if (disposed) return session.destroy();
       onLayoutLock(layoutLocked);
-      onReady({ session, save: () => flush(session.revision), exportCurrent: () => exportCurrent(session.revision),
+      onReady({ editorOpened: () => request('/api/telemetry/opened'),
+        telemetryPreference: enabled => request('/api/telemetry/preference', { enabled }, 'PUT'),
+        session, save: () => flush(session.revision), exportCurrent: () => exportCurrent(session.revision),
         upload: file => upload('/api/assets', file, file.type || 'application/octet-stream'),
       });
       onState(session.snapshot()); onStatus(`已保存 · Markdown 已同步 · r${savedRevision}`); return;

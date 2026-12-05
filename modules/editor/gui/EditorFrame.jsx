@@ -20,6 +20,7 @@ import { TemplateGallery } from './TemplateGallery.jsx';
 import { BlockControls } from './BlockControls.jsx';
 import { ArticleOutline } from './ArticleOutline.jsx';
 import { appearanceCSS } from './appearance.mjs';
+import { TelemetrySetting } from './TelemetrySetting.jsx';
 import { connectEditor } from './bridge.mjs';
 import { ProPromotion, ProPromotionTab } from './ProPromotion.jsx';
 
@@ -260,6 +261,7 @@ export default function EditorFrame() {
           </>}
         </Section>
         <Section padding={0} className="inspector-footer">
+          <TelemetrySetting api={api} />
           {image && <TextInput label="图注" isDisabled={layoutLocked} value={image.attrs.caption || ''} onChange={caption => execute({ type: 'replaceImage', nodeId: image.id, assetId: image.attrs.src.slice(6), caption })} width="100%" />}
           {error && <Text role="alert" className="editor-alert">{error}</Text>}
           <Text role="status" aria-live="polite" className="status-message" data-failed={status.includes('失败') || status.includes('断开')}>
