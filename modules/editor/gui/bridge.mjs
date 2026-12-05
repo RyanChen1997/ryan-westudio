@@ -80,7 +80,6 @@ export async function connectEditor({ onReady, onState, onStatus, onLayoutLock }
       if (disposed) return session.destroy();
       onLayoutLock(layoutLocked);
       onReady({ editorOpened: () => request('/api/telemetry/opened'),
-        telemetryPreference: enabled => request('/api/telemetry/preference', { enabled }, 'PUT'),
         session, save: () => flush(session.revision), exportCurrent: () => exportCurrent(session.revision),
         upload: file => upload('/api/assets', file, file.type || 'application/octet-stream'),
       });

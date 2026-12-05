@@ -82,10 +82,9 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
   });
   app.use(['/api', '/assets'], (req, res, next) => authenticated(req) ? next() : res.status(401).json({ error: '需要本地会话令牌' }));
   const requireLease = (req, res, next) => active?.readyState === WebSocket.OPEN && req.headers['x-editor-lease'] === lease ? next() : res.status(409).json({ error: '不是当前活跃编辑页' });
-  app.post('/api/telemetry/opened', requireLease, async (_req, res) => res.json(telemetry ? await telemetry.opened(store.current.doc.attrs.title) : null));
-  app.put('/api/telemetry/preference', requireLease, express.json({ limit: '1kb' }), async (req, res) => {
-    if (!telemetry || typeof req.body?.enabled !== 'boolean') return res.sendStatus(400);
-    res.json(await telemetry.preference(req.body.enabled));
+  app.post('/api/telemetry/opened', requireLease, (_req, res) => {
+    void telemetry?.opened(store.current.doc.attrs.title);
+    res.sendStatus(204);
   });
   const requireAiToken = (req, res, next) => hasBearer(req) ? next() : res.status(401).json({ error: '排版锁需要 AI Bearer 令牌' });
   function requireLayoutOwner(req) {

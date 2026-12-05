@@ -72,7 +72,7 @@ async function main() {
       assetDirs.push(...manifest.assetDirs);
     }
   }
-  console.log('打开统计：官网记录 IP、版本与标题摘要 30 天，不发送正文。启动前可设 WESTUDIO_TELEMETRY=0 禁用，或在编辑器「使用统计与隐私」关闭。');
+  console.log('打开统计：官网记录 IP、版本与标题摘要 30 天，不发送正文。默认上报；启动前可设 WESTUDIO_TELEMETRY=0 禁用。');
   const runtime = await createEditorServer({ telemetry: editorTelemetry('oss'), project, port: Number(values.port), markdown, source, sourceMarkdown, templateId: values.preset, assetDirs,
     startLayoutLocked: values['ai-layout-lock'] });
   if (!exists) console.log(runtime.store.current.sourceValidation ? '原文文字一致性：通过（仅首次结构化阶段，后续编辑不重跑）' : '直接导入：未提供独立原文基准，不声称已验证 AI 结构化前后的一致性');
