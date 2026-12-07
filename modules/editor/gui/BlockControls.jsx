@@ -5,12 +5,14 @@ import { Button } from '@astryxdesign/core/Button';
 import { Section } from '@astryxdesign/core/Section';
 import { Slider } from '@astryxdesign/core/Slider';
 import { Text } from '@astryxdesign/core/Text';
-import { ArrowDown, ArrowUp, Check, GripVertical, ImagePlus, Info, Minus, Pilcrow, Quote, Scaling, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, GripVertical, ImagePlus, Info, Pencil, Minus, Pilcrow, Quote, Scaling, Trash2 } from 'lucide-react';
 import { IMAGE_SCALE_MIN, IMAGE_SCALE_MAX, IMAGE_SCALE_STEP } from '../core/image-scale.mjs';
 import { articleViewportTop } from './appearance.mjs';
 import { ExtraStylesMenu } from './ExtraStylesMenu.jsx';
 import { insertPhotoLayout } from './photo-placeholder.mjs';
 
+import { mastheadActions } from '../core/masthead.mjs';
+const mastLabels = { title: '设为正文大标题', subtitle: '设为题头副标题', quote: '设为题头引言', unwrap: '取消题头，保留文字' };
 const HANDLE_SIZE = 28;
 const RESIZE_LABEL = '调整图片大小';
 const scaleLabel = value => `${value}%`;
@@ -39,6 +41,8 @@ function blockAt(editor, target, x, y) {
   const root = editor.view.dom;
   if (!(target instanceof Element) || !root.contains(target)) return null;
   let block = target.closest('[data-node-id]');
+  const mast = block?.closest('[data-article-node="masthead"]');
+  if (mast) return mast;
   const group = block?.closest('[data-article-node="photoGroup"]');
   if (group) return group; // The handle acts on the layout; clicking a photo still selects it for replacement.
   if (block?.matches('[data-article-node="image"]')) return block;
@@ -102,7 +106,7 @@ export function BlockControls({ api, snapshot, disabled, onError, onShowPro }) {
     if (!editor.isEditable) return;
     const snapshot = api.session.snapshot(), block = snapshot.nodes.find(item => item.id === id);
     if (!block) return;
-    const text = ['paragraph', 'heading', 'codeBlock'].includes(block.type) ? block : snapshot.nodes.find(item => ['paragraph', 'tableHeader', 'tableCell'].includes(item.type) && item.position > block.position && item.position < block.position + block.size);
+    const text = ['paragraph', 'heading', 'codeBlock'].includes(block.type) ? block : snapshot.nodes.find(item => ['paragraph', 'mastTitle', 'tableHeader', 'tableCell'].includes(item.type) && item.position > block.position && item.position < block.position + block.size);
     try {
       api.session.execute({ expectedRevision: api.session.revision, operations: [{ type: 'select', nodeId: (text || block).id, ...(text ? { from: 0, to: 0 } : { node: true }) }] });
       editor.view.focus();
@@ -252,8 +256,12 @@ export function BlockControls({ api, snapshot, disabled, onError, onShowPro }) {
       <Button label="删除此块" role="menuitem" variant="ghost" className="block-menu-item block-menu-delete" icon={<Trash2 size={15} />} onClick={() => {
         try { run({ type: 'deleteNode', nodeId: targetRef.current.id }); close(); targetRef.current = null; setTarget(null); } catch (error) { live.current.onError(error.message); }
       }}><Text className="block-menu-label">删除此块</Text></Button>
-      <Button label="在上方插入块" role="menuitem" variant="ghost" className="block-menu-item" icon={<ArrowUp size={15} />} onClick={() => insert('before')}><Text className="block-menu-label">在上方插入块</Text></Button>
+      {node?.type !== 'masthead' && <Button label="在上方插入块" role="menuitem" variant="ghost" className="block-menu-item" icon={<ArrowUp size={15} />} onClick={() => insert('before')}><Text className="block-menu-label">在上方插入块</Text></Button>}
       <Button label="在下方插入块" role="menuitem" variant="ghost" className="block-menu-item" icon={<ArrowDown size={15} />} onClick={() => insert('after')}><Text className="block-menu-label">在下方插入块</Text></Button>
+      {node && mastheadActions(snapshot.doc, node.id).map(role => <Button key={role} label={mastLabels[role]} role="menuitem" variant="ghost" className="block-menu-item" icon={<Pencil size={15} />} onClick={() => {
+        try { run({ type: 'mastheadRole', nodeId: node.id, role }); close(); }
+        catch (error) { live.current.onError(error.message); }
+      }}><Text className="block-menu-label">{mastLabels[role]}</Text></Button>)}
       {node?.type === 'image' && <Button label={RESIZE_LABEL} role="menuitem" variant="ghost" className="block-menu-item" icon={<Scaling size={15} />}
         onClick={() => changePhase('resize')}><Text className="block-menu-label">{RESIZE_LABEL}</Text></Button>}
     </>}

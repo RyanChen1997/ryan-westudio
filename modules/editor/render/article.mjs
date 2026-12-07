@@ -1,4 +1,5 @@
 import { getTemplate } from '../../templates/registry.mjs';
+import { isOuterBlock } from './panels.mjs';
 import { visualCSS } from './visual-style.mjs';
 import { importedMarks, importedOuterCSS, presentation, resolveTree } from './paiban-design.mjs';
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -6,6 +7,10 @@ export function getPageMargin(doc) {
   return doc.attrs.pageMargin ?? getTemplate(doc.attrs.templateId).layout.pageMargin;
 }
 const element = (tag, style, body, extra = '') => `<${tag} style="${escapeHTML(style)}"${extra}>${body}</${tag}>`;
+// Body emphasis may be white-on-purple, or dark blue on a pale panel. The
+// masthead has its own paper/ink pair: inline marks must remain legible on it.
+const mastMarks = { bold: 'font-weight:bolder;color:inherit', italic: 'font-style:italic;color:inherit',
+  link: 'color:inherit;text-decoration:underline', code: 'font-family:monospace;color:inherit' };
 function renderText(node, t) {
   if (node.type === 'hardBreak') return '<br/>';
   let html = escapeHTML(node.text).replace(/\n/g, '<br/>');
@@ -23,6 +28,9 @@ function renderText(node, t) {
   }
   return html;
 }
+function rootCSS(doc, template) {
+  return doc.content?.some(n => isOuterBlock(n.type)) ? 'display:block;width:100%;margin:0;padding:0;box-sizing:border-box' : importedOuterCSS(doc, template);
+}
 export function renderArticle(doc, resolveImage) {
   const { template, children } = presentation(doc);
   const marks = importedMarks(template);
@@ -31,7 +39,7 @@ export function renderArticle(doc, resolveImage) {
       if (tree === '$children') return spec.inside.map(nodeHTML).join('');
       if (tree === '$text') {
         const nodes = spec.node.content || [];
-        const activeMarks = spec.node.type === 'heading' && marks.headingBold ? { ...marks, bold: marks.headingBold } : marks;
+        const activeMarks = ['mastTitle','mastSubtitle','mastQuote'].includes(spec.node.type) ? mastMarks : spec.node.type === 'heading' && marks.headingBold ? { ...marks, bold: marks.headingBold } : marks;
         return spec.node.type === 'codeBlock' ? escapeHTML(nodes.map(n => n.text).join('')) : nodes.map(n => renderText(n, activeMarks)).join('') || '<br/>';
       }
       if (typeof tree === 'string') return escapeHTML(tree);
@@ -42,14 +50,18 @@ export function renderArticle(doc, resolveImage) {
     };
     return render(resolveTree(spec.tree, spec, resolveImage));
   }
-  return element('section', importedOuterCSS(doc, template), children.map(nodeHTML).join(''));
+  return element('section', rootCSS(doc, template), children.map(nodeHTML).join(''));
 }
 export function editorCSS(doc) {
   const template = getTemplate(doc.attrs.templateId);
   const base = `.tiptap{min-height:0;outline:none;}.tiptap :is(p,h1,h2,h3,h4,blockquote,ul,ol,li,pre,code,span,strong,em,a,th,td){font-family:inherit;font-size:inherit;color:inherit;line-height:inherit;}.tiptap [contenteditable="false"]{white-space:inherit}.tiptap .ProseMirror-selectednode{outline:2px solid #3278c7}`;
   const inlineSelectors = { bold: 'strong', italic: 'em', code: ':not(pre) > code', link: 'a' };
   const marks = importedMarks(template);
-  const rules = Object.entries(inlineSelectors).map(([key, selector]) => `.tiptap ${selector}{${marks[key] || ''}}`).join('');
+  const hasMast = doc.content?.[0]?.type === 'masthead';
+  const mast = '[data-article-node="masthead"]';
+  const rules = Object.entries(inlineSelectors).map(([key, selector]) => hasMast
+    ? `.tiptap ${selector}:where(:not(${mast} *)){${marks[key] || ''}}.tiptap ${mast} ${selector}{${mastMarks[key]}}`
+    : `.tiptap ${selector}{${marks[key] || ''}}`).join('');
   const headingBold = marks.headingBold ? `.tiptap [data-heading-content] strong{${marks.headingBold}}` : '';
-  return base + `.studio .tiptap{${importedOuterCSS(doc, template)}}.studio .tiptap *{box-sizing:revert}` + rules + headingBold;
+  return base + `.studio .tiptap{${rootCSS(doc, template)}}.studio .tiptap *{box-sizing:revert}` + rules + headingBold;
 }

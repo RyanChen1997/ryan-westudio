@@ -1,9 +1,12 @@
 import MarkdownIt from 'markdown-it';
+import { topLevelBlocks } from '../render/panels.mjs';
 import tableRule from 'markdown-it/lib/rules_block/table.mjs';
 import { MarkdownSerializer, MarkdownSerializerState, defaultMarkdownSerializer as defaults } from 'prosemirror-markdown';
 import { DEFAULT_TEMPLATE_ID } from '../../templates/registry.mjs';
 import { schema } from './schema.mjs';
+import { mastheadParts, mastheadRule } from './masthead.mjs';
 const parser = new MarkdownIt({ html: false, breaks: false });
+parser.block.ruler.before('fence', 'masthead', mastheadRule, { alt: ['paragraph', 'reference'] });
 // markdown-it pads short rows, but would silently discard extra cells. Reject those rows.
 parser.block.ruler.at('table', (state, start, end, silent) => {
   const begin = state.tokens.length;
@@ -118,7 +121,8 @@ export function parseMarkdown(markdown, templateId = DEFAULT_TEMPLATE_ID) {
   const add = node => stack.at(-1).content.push(node);
   for (const token of tokens) {
     if (['thead_open', 'thead_close', 'tbody_open', 'tbody_close'].includes(token.type)) continue;
-    const block = { paragraph_open: 'paragraph', heading_open: 'heading', blockquote_open: 'blockquote', bullet_list_open: 'bulletList', ordered_list_open: 'orderedList', list_item_open: 'listItem', card_open: 'card', table_open: 'table', tr_open: 'tableRow', th_open: 'tableHeader', td_open: 'tableCell' }[token.type];
+    if (token.type === 'masthead_open' && (stack.length !== 1 || doc.content.length)) throw new Error('题头只能在正文开头出现一次');
+    const block = { masthead_open: 'masthead', mastTitle_open: 'mastTitle', mastSubtitle_open: 'mastSubtitle', mastQuote_open: 'mastQuote', paragraph_open: 'paragraph', heading_open: 'heading', blockquote_open: 'blockquote', bullet_list_open: 'bulletList', ordered_list_open: 'orderedList', list_item_open: 'listItem', card_open: 'card', table_open: 'table', tr_open: 'tableRow', th_open: 'tableHeader', td_open: 'tableCell' }[token.type];
     if (block) {
       const node = { type: block, content: [] };
       if (block === 'heading') {
@@ -232,6 +236,12 @@ const serializer = new MarkdownSerializer({
     const caption = node.attrs.caption ? ' "' + attributeText(node.attrs.caption) + '"' : '';
     state.write('![' + alt + '](<' + node.attrs.src + '>' + caption + ')'); state.closeBlock(node);
   },
+  masthead(state, node) { state.write(':::masthead\n'); state.renderContent(node); state.ensureNewLine(); state.write(':::'); state.closeBlock(node); },
+  ...Object.fromEntries(mastheadParts.map(role => [role, (state, node) => {
+    state.wrapBlock(role === 'mastQuote' ? '> ' : '', null, node, () => {
+      if (!node.content.size) state.write(':::empty'); else renderInline(state, node, true);
+    });
+  }])),
   card(state, node) { state.write(':::card\n'); state.renderContent(node); state.ensureNewLine(); state.write(':::'); state.closeBlock(node); },
   table(state, node) {
     const writeRow = cells => { state.write('| ' + cells.join(' | ') + ' |'); state.ensureNewLine(); };
@@ -266,7 +276,7 @@ export function semantics(doc, { stripWhitespaceMarks = true } = {}) {
     const marks = (node.marks || []).filter(m => m.type !== 'visual').map(m => m.type === 'link' ? { type: m.type, attrs: { href: m.attrs.href } } : { type: m.type }).sort((a,b) => a.type.localeCompare(b.type));
     if (marks.length) result.marks = marks;
     const content = [];
-    const children = (node.content || []).flatMap(child => child.type === 'designPanel' ? child.content || [] : [child]).flatMap(n => n.type === 'photoGroup' ? n.content : [n]);
+    const children = topLevelBlocks(node.content).flatMap(n => n.type === 'photoGroup' ? n.content : [n]);
     for (const child of children.map(clean).filter(Boolean)) {
       const pieces = stripWhitespaceMarks && child.type === 'text' && child.marks?.some(m => ['bold', 'italic'].includes(m.type))
         ? child.text.split(/(\s+)/).filter(Boolean).map(text => {

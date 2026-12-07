@@ -1,4 +1,5 @@
 import { getTemplate } from '../../templates/registry.mjs';
+import { mastheadStyles } from './masthead.mjs';
 import { arrangePanels, topLevelBlocks } from './panels.mjs';
 import { codeBlockInnerStyle, decorationImageStyle, joinCSS, visualCSS } from './visual-style.mjs';
 import { cellAlignment, tableStyles } from '../core/table.mjs';
@@ -85,7 +86,15 @@ export function presentation(input, { arrange = true } = {}) {
     const { type, attrs: a = {}, content: children = [] } = node;
     const role = t.roles[context] ?? t.roles.card;
     let tree, inside = [], number = 0, itemNumber = 0;
-    if (type === 'designPanel') {
+    if (type === 'masthead') {
+      const styles = mastheadStyles(template, doc.attrs.pageMargin);
+      tree = element('section', styles.masthead, ['$children']);
+      inside = children.map(part => ({ node: part, templateId: template.id, inside: [],
+        tree: element('p', joinCSS(styles[part.type], visualCSS(part.attrs)), ['$text']) }));
+    } else if (type === 'articleRun') {
+      tree = element('section', importedOuterCSS(doc, template), ['$children']);
+      inside = sequence(children, context, { end: last, topLevel });
+    } else if (type === 'designPanel') {
       const frames = template.layout.panel?.frames ?? [['section', '']];
       tree = frames.reduceRight((inner, [tag, css]) => element(tag, css, [inner]), '$children');
       inside = sequence(children, context, { end: last, topLevel });

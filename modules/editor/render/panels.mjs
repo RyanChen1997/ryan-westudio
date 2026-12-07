@@ -1,6 +1,8 @@
-// Panels are layout containers, not article sections: Markdown and AI node IDs are transparent to them.
+// Pure layout containers have no semantic identity and never appear in Markdown.
+export const isLayoutContainer = type => type === 'designPanel' || type === 'articleRun';
+export const isOuterBlock = type => type === 'masthead';
 export function topLevelBlocks(content = []) {
-  return content.flatMap(node => node.type === 'designPanel' ? node.content : [node]);
+  return content.flatMap(node => isLayoutContainer(node.type) ? topLevelBlocks(node.content) : [node]);
 }
 
 export function panelRanges(nodes, layout) {
@@ -9,6 +11,7 @@ export function panelRanges(nodes, layout) {
   let start = -1, active = layout.panel.beforeHeading;
   const flush = end => { if (start !== -1) ranges.push([start, end]); start = -1; };
   nodes.forEach((node, index) => {
+    if (isOuterBlock(node.type)) { flush(index); return; }
     if (node.type === 'heading' && node.attrs.level === 1 && !layout.panel.entire) {
       flush(index);
       active = true;
@@ -25,11 +28,14 @@ export function panelRanges(nodes, layout) {
 export function arrangePanels(doc, layout) {
   const content = topLevelBlocks(doc.content);
   const ends = new Map(panelRanges(content, layout));
-  const result = [];
+  const result = [], split = content.some(n => isOuterBlock(n.type));
   for (let index = 0; index < content.length;) {
     const end = ends.get(index);
-    if (end === undefined) result.push(content[index++]);
-    else { result.push({ type: 'designPanel', content: content.slice(index, end) }); index = end; }
+    const block = end === undefined ? content[index] : { type: 'designPanel', content: content.slice(index, end) };
+    index = end ?? index + 1;
+    if (!split || isOuterBlock(block.type)) result.push(block);
+    else if (result.at(-1)?.type === 'articleRun') result.at(-1).content.push(block);
+    else result.push({ type: 'articleRun', content: [block] });
   }
   return { ...doc, content: result };
 }

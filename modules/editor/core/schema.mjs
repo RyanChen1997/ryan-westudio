@@ -1,14 +1,15 @@
 import { Extension, Node, Mark, mergeAttributes, getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Plugin } from '@tiptap/pm/state';
-import { DesignPanel, TemplateLayout, importedNodeView } from './template-layout.mjs';
+import { mastheadExtensions, mastheadNodes } from './masthead.mjs';
+import { ArticleRun, DesignPanel, TemplateLayout, importedNodeView } from './template-layout.mjs';
 import { tableExtensions, tableNames } from './table.mjs';
 import { DEFAULT_TEMPLATE_ID } from '../../templates/registry.mjs';
 import { photoLayout } from './insert-presets.mjs';
 import { validateImageScale } from './image-scale.mjs';
 import { visualCSS, decorationImageStyle } from '../render/visual-style.mjs';
 export { visualCSS } from '../render/visual-style.mjs';
-export const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'horizontalRule', 'image', 'photoGroup', 'card', 'decoration', ...tableNames];
+export const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'codeBlock', 'horizontalRule', 'image', 'photoGroup', 'card', 'decoration', ...mastheadNodes, ...tableNames];
 export const visualKeys = ['fontSize', 'color', 'borderColor', 'borderWidth'];
 export const MAX_PAGE_MARGIN = 80;
 export function validatePageMargin(value) {
@@ -57,7 +58,7 @@ const IdentityAndDesign = Extension.create({
   },
 });
 const ArticleDocument = Node.create({
-  name: 'doc', topNode: true, content: '(block | designPanel)+',
+  name: 'doc', topNode: true, content: '(block | designPanel | articleRun)+ | masthead (block | designPanel | articleRun)*',
   addAttributes: () => ({
     title: { default: '' }, digest: { default: '' },
     templateId: { default: DEFAULT_TEMPLATE_ID }, pageMargin: { default: null },
@@ -141,7 +142,7 @@ const VisualMark = Mark.create({
   renderHTML: ({ HTMLAttributes }) => ['span', { 'data-visual': '', style: visualCSS(HTMLAttributes) }, 0],
 });
 export function extensions() {
-  return [StarterKit.configure({ document: false, trailingNode: false, heading: { levels: [1, 2, 3, 4] }, strike: false, underline: false, link: { openOnClick: false } }), ArticleDocument, IdentityAndDesign, ArticleImage, PhotoGroup, SemanticCard, Decoration, VisualMark, ...tableExtensions, DesignPanel, TemplateLayout];
+  return [StarterKit.configure({ document: false, trailingNode: false, heading: { levels: [1, 2, 3, 4] }, strike: false, underline: false, link: { openOnClick: false } }), ArticleDocument, IdentityAndDesign, ArticleImage, PhotoGroup, SemanticCard, Decoration, VisualMark, ArticleRun, ...mastheadExtensions, ...tableExtensions, DesignPanel, TemplateLayout];
 }
 export function schema() { return getSchema(extensions()); }
 export function assignIds(json) {

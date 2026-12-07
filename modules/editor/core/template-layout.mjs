@@ -3,7 +3,7 @@ import { NodeRange } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { getTemplate } from '../../templates/registry.mjs';
-import { panelRanges } from '../render/panels.mjs';
+import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
 import { liveImage, presentation, resolveTree } from '../render/paiban-design.mjs';
 
 export const DesignPanel = Node.create({
@@ -12,30 +12,41 @@ export const DesignPanel = Node.create({
   renderHTML: () => ['section', 0],
 });
 
+export const ArticleRun = Node.create({
+  name: 'articleRun', content: '(block | designPanel)+', selectable: false,
+  renderHTML: () => ['section', 0],
+});
+
 function reconcilePanels(state) {
-  const layout = getTemplate(state.doc.attrs.templateId).layout;
-  const blocks = [], ranges = [], original = [];
-  const add = node => blocks.push({ type: node.type.name, attrs: node.attrs });
-  state.doc.forEach((node, pos) => {
-    if (node.type.name !== 'designPanel') { add(node); return; }
-    const start = blocks.length;
-    node.forEach(add);
-    ranges.push([start, blocks.length]);
-    original.push({ pos, size: node.nodeSize });
-  });
-  const desired = panelRanges(blocks, layout);
-  if (ranges.length === desired.length && ranges.every(([from, to], i) => desired[i][0] === from && desired[i][1] === to)) return null;
+  // Compare only layout and heading levels, never serialize paragraph text on each keystroke.
+  function outline(parent) {
+    const items = [];
+    parent.forEach(n => items.push(isLayoutContainer(n.type.name)
+      ? { type: n.type.name, content: outline(n) } : { type: n.type.name, attrs: n.attrs }));
+    return items;
+  }
+  const content = outline(state.doc);
+  const desired = arrangePanels({ content }, getTemplate(state.doc.attrs.templateId).layout).content;
+  const shape = items => items.map(n => isLayoutContainer(n.type) ? [n.type, shape(n.content)] : n.type);
+  if (JSON.stringify(shape(content)) === JSON.stringify(shape(desired))) return null;
   const tr = state.tr;
-  // ReplaceAround steps preserve live text selections, mapped anchors and history.
-  for (const { pos, size } of original.reverse()) {
-    tr.lift(new NodeRange(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + size - 1), 1), 0);
+  // Lift only presentation wrappers, then rewrap from the end. All steps map selections and undo.
+  for (const type of ['articleRun','designPanel']) {
+    const wrappers = [];
+    tr.doc.forEach((n, pos) => { if (n.type.name === type) wrappers.push([pos, n.nodeSize]); });
+    for (const [pos, size] of wrappers.reverse()) tr.lift(new NodeRange(tr.doc.resolve(pos + 1), tr.doc.resolve(pos + size - 1), 1), 0);
   }
-  const positions = [];
-  tr.doc.forEach((_node, pos) => positions.push(pos));
-  positions.push(tr.doc.content.size);
-  for (const [from, to] of desired.reverse()) {
-    tr.wrap(new NodeRange(tr.doc.resolve(positions[from]), tr.doc.resolve(positions[to]), 0), [{ type: state.schema.nodes.designPanel }]);
+  function wrap(items, type) {
+    const positions = []; tr.doc.forEach((_n, pos) => positions.push(pos)); positions.push(tr.doc.content.size);
+    let end = positions.length - 1;
+    for (const item of [...items].reverse()) {
+      const start = end - (item.type === type ? item.content.length : 1);
+      if (item.type === type) tr.wrap(new NodeRange(tr.doc.resolve(positions[start]), tr.doc.resolve(positions[end]), 0), [{ type: state.schema.nodes[type] }]);
+      end = start;
+    }
   }
+  wrap(desired.flatMap(n => n.type === 'articleRun' ? n.content : [n]), 'designPanel');
+  wrap(desired, 'articleRun');
   return tr;
 }
 
@@ -107,7 +118,7 @@ function importedNodeView(node, _view, _getPos, descriptors) {
 }
 
 const importedNodeViews = Object.fromEntries([
-  'designPanel', 'paragraph', 'heading', 'blockquote', 'card', 'orderedList', 'bulletList', 'listItem',
+  'masthead', 'mastTitle', 'mastSubtitle', 'mastQuote', 'articleRun', 'designPanel', 'paragraph', 'heading', 'blockquote', 'card', 'orderedList', 'bulletList', 'listItem',
   'image', 'photoGroup', 'horizontalRule', 'codeBlock', 'table', 'tableRow', 'tableHeader', 'tableCell', 'decoration',
 ].map(name => [name, importedNodeView]));
 

@@ -5,9 +5,10 @@ import { photoLayout, photoCount, validPhotoGroup } from './insert-presets.mjs';
 import { closeHistory } from '@tiptap/pm/history';
 import { extensions, assignIds, validateStyle, validatePageMargin, validateCropPercent, visualKeys } from './schema.mjs';
 import { IMAGE_SCALE_MAX, validateImageScale } from './image-scale.mjs';
+import { mastheadActions } from './masthead.mjs';
 import { toMarkdown } from './markdown.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
-import { arrangePanels } from '../render/panels.mjs';
+import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
 import { importedViewsPlugin } from './template-layout.mjs';
 import { validateTables } from './table.mjs';
 
@@ -65,10 +66,10 @@ function blockJSON(op, assets) {
   throw new SessionError('不支持的新块或资源不存在');
 }
 // Extract exactly the chosen placeholder, splitting enclosing panels/quotes/cards in order.
-function liftPlaceholder(tr, { pos, node }) {
+function liftPlaceholder(tr, { pos, node }, keepFrame = true) {
   const start = tr.doc.resolve(pos);
   let depth = 0;
-  while (depth < start.depth && start.node(depth + 1).type.name === 'designPanel') depth++;
+  while (keepFrame && depth < start.depth && isLayoutContainer(start.node(depth + 1).type.name)) depth++;
   if (start.depth === depth) return pos;
   for (let d = depth + 1; d <= start.depth; d++) {
     if (['orderedList', 'bulletList', 'table'].includes(start.node(d).type.name)) throw new SessionError('整宽块不能拆开列表或表格，请从整个列表或表格的上方或下方插入');
@@ -199,6 +200,25 @@ export class EditorSession {
           case 'select': {
             if (op.nodeId && op.node === true) { const t = locate(tr.doc, op.nodeId); tr.setSelection(NodeSelection.create(tr.doc, t.pos)); }
             else selectRange();
+            break;
+          }
+          case 'mastheadRole': {
+            const t = locate(tr.doc, op.nodeId), nodes = state.schema.nodes;
+            if (!mastheadActions(tr.doc.toJSON(), op.nodeId).includes(op.role)) throw new SessionError('只能设置篇首题头及其紧邻的副标题、引言');
+            if (op.role === 'unwrap') {
+              const body = [];
+              t.node.forEach(part => {
+                const p = nodes.paragraph.create({ id: part.attrs.id }, part.content);
+                body.push(part.type.name === 'mastQuote' ? nodes.blockquote.create(null, p) : p);
+              });
+              tr.replaceWith(t.pos, t.pos + t.node.nodeSize, body);
+            } else {
+              const pos = liftPlaceholder(tr, t, false);
+              const role = { title: 'mastTitle', subtitle: 'mastSubtitle', quote: 'mastQuote' }[op.role];
+              const part = nodes[role].create({ id: t.node.attrs.id }, t.node.content);
+              if (op.role === 'title') tr.replaceWith(pos, pos + t.node.nodeSize, nodes.masthead.create({ id: crypto.randomUUID() }, part));
+              else { tr.delete(pos, pos + t.node.nodeSize); tr.insert(tr.doc.firstChild.nodeSize - 1, part); }
+            }
             break;
           }
           case 'setBlock': {

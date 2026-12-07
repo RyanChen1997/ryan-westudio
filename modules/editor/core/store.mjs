@@ -6,7 +6,7 @@ import { schema, assignIds, validateStyle, validatePageMargin, validateCropPerce
 import { parseMarkdown, toMarkdown, semantics } from './markdown.mjs';
 import { getTemplate, recommendTemplate, replacementTemplateId } from '../../templates/registry.mjs';
 import { assertSourceMarkdown } from './source-validation.mjs';
-import { arrangePanels } from '../render/panels.mjs';
+import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
 import { validPhotoGroup } from './insert-presets.mjs';
 import { validateTable } from './table.mjs';
 const idPattern = /^[a-f0-9]{64}$/;
@@ -94,7 +94,7 @@ export class ProjectStore {
       if (n.type.name === 'image') { validateCropPercent(n.attrs.cropX); validateCropPercent(n.attrs.cropY); }
       if (n.type.name === 'photoGroup' && !validPhotoGroup(n)) throw new Error('图组照片与版式不一致');
       if (n.type.name === 'table') validateTable(n);
-      if (n.isBlock && n.type.name !== 'designPanel') {
+      if (n.isBlock && !isLayoutContainer(n.type.name)) {
         if (!n.attrs.id || ids.has(n.attrs.id)) throw new Error('节点 ID 缺失或重复'); ids.add(n.attrs.id);
         validateStyle(Object.fromEntries(visualKeys.map(key => [key, n.attrs[key] ?? null])));
       }

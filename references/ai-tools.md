@@ -79,6 +79,7 @@ curl --fail-with-body -sS -X DELETE -H "Authorization: Bearer $AI_TOKEN" -H "X-A
 | replaceImage | nodeId, assetId, caption?, alt?, expectedImageVersion? | 替换目标图片，保留当前大小；引用已导入的本地资源，过期图片版本返回 409 |
 | resizeImage | nodeId, scale | 等比缩放正文图片；`scale` 为 10、20、…、100，100 恢复模板默认大小。不改图片资源、图注或 Markdown |
 | deleteNode | nodeId | 删除目标块，不能破坏 Schema 或表格的矩形结构 |
+| mastheadRole | nodeId, role | `title` 将篇首段落或标题设为独立题头；`subtitle` / `quote` 将紧邻的下一正文段落纳入为副标题 / 引言；`unwrap` 对题头容器取消题头、保留文字。其余章节不变。 |
 | undo / redo | 无 | 必须独立一项；也可撤销 GUI 操作，GUI 可撤销 AI 操作 |
 
 style 支持 `fontSize`（10–72 的字号数值，界面显示如 `16`，CSS 渲染为 `16px`）、`color`（#RRGGBB）、`borderColor`、`borderWidth`（0–12 数值）；null 重置。range:true 只支持字号与颜色；代码等排斥视觉标记的范围会拒绝操作，不返回假成功。纯视觉不改变 Markdown。本地和迁入模板均支持这些节点/选区能力。页边距通过独立 pageMargin 操作设置；当前没有整套模板配色或全文字体参数的专用操作。
