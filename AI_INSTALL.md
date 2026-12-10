@@ -21,7 +21,23 @@ npm -v
 
 ## 2. 确定当前宿主环境的 Skills 安装目录
 
-根据你当前运行的 AI Agent 宿主环境，定位你能自动扫描并加载 `SKILL.md` 的用户级 Skills 目录。目标文件夹名统一为 `ryan-westudio`：
+目标是让当前 Agent 能加载 `ryan-westudio/SKILL.md`。千问办公按以下身份规则定位；其他 Agent 使用后面的路径表。
+
+### 千问办公（QwenWork）
+
+先查看当前千问身份的技能列表（查询方式见第 5 节）。如果已有 `ryan-westudio`，确认该条目对应的本地位置，走第 3 节的更新流程，不要另装一份。
+
+首次安装时，优先使用千问当前会话明确提供的**用户技能目录**。若宿主未给出位置，按下表核实；表中路径是父目录，`<当前身份ID>` 是占位符，不要原样创建。
+
+| 千问办公运行环境 | 如何定位 |
+| --- | --- |
+| macOS | 千问办公 2.5.1 实测位置为 `~/.qwenworkcn/v2/1/identities/<当前身份ID>/skills/`。其他版本以宿主实际配置为准。 |
+| Windows | 在本机 PowerShell 的 `$HOME` 下检查 `$HOME\.qwenworkcn\v2\1\identities\<当前身份ID>\skills\`。这是待真机验证的候选布局，不是默认路径；不存在时不要按模板创建。 |
+| Linux 或其他环境 | 只使用宿主明确提供的位置。若终端在 WSL、容器或远程机器，而千问运行在桌面宿主上，不要装进终端的 `~`；请切回宿主环境。 |
+
+只有确认目录属于当前身份、且客户端允许直接安装，才继续。仅凭目录存在不能确定身份；有多个候选或无法判断时，先请用户确认，不要选第一个或装到所有身份。不要回退到 `~/.agents/skills/`、`~/.qwenwork/skills/`，也不要仅凭 `~/.qwenworkcn/skills/` 存在就选它。若客户端要求通过界面导入或审批，按其提示操作，不绕过限制。
+
+### 其他 Agent
 
 | AI Agent 宿主环境 | 默认安装目标路径（macOS / Linux） | Windows 对应路径 |
 | --- | --- | --- |
@@ -74,6 +90,7 @@ npm run build
 
 1. `<SKILLS_DIR>/ryan-westudio/SKILL.md` 存在且可读取。
 2. `<SKILLS_DIR>/ryan-westudio/dist/index.html` 已成功生成（本地所见即所得编辑器前端产物）。
+3. **仅千问办公：**若千问办公连接器可用，调用 `qw_query({ key: "qwenwork.settings.skills" })`，确认 `userSkills` 中有 `folderName` 为 `ryan-westudio` 的条目且未禁用。若无法查询或当前会话未刷新，请用户新开千问会话，在技能列表中确认。前两项通过但尚未确认技能可见时，只报告「编辑器已构建，千问识别待确认」，不要报告安装成功。
 
 ---
 
