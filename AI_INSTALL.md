@@ -30,7 +30,7 @@ npm -v
 | **Cursor** | `~/.cursor/skills/ryan-westudio` | `%USERPROFILE%\.cursor\skills\ryan-westudio` |
 | **其他 Agent（Antigravity / Kimi Code / Qoder / Workbuddy / 豆包电脑版等）** | 使用你当前环境实际配置并能识别的 `skills/ryan-westudio` 目录 | 同左 |
 
-如果父级 `skills` 目录尚不存在，请先创建该目录。
+优先使用当前宿主实际配置的目录；无法确定时，先请用户确认，不要猜测或安装到所有 Agent。确认后再创建缺少的父级目录。
 
 ---
 
@@ -40,10 +40,12 @@ npm -v
 
 ### 情况 A：首次全新安装（目标目录不存在）
 
-直接将 GitHub 仓库克隆到目标路径：
+从 [GitHub 最新正式 Release](https://api.github.com/repos/RyanChen1997/ryan-westudio/releases/latest) 读取 `tag_name`，确认不是草稿或预发布，且标签格式为 `v主.次.补丁` 或 `主.次.补丁`（各段为数字）。若请求失败、没有正式 Release 或标签无效，停止并说明原因，不要改装 `main`。
+
+将下方 `<正式tag>` 替换为返回的实际标签（保留原有的 `v` 前缀，如有），只克隆该版本：
 
 ```bash
-git clone https://github.com/RyanChen1997/ryan-westudio.git "<SKILLS_DIR>/ryan-westudio"
+git clone --depth 1 --branch "<正式tag>" https://github.com/RyanChen1997/ryan-westudio.git "<SKILLS_DIR>/ryan-westudio"
 ```
 
 ### 情况 B：更新已有安装（目标目录已存在）
@@ -54,7 +56,7 @@ git clone https://github.com/RyanChen1997/ryan-westudio.git "<SKILLS_DIR>/ryan-w
 
 ## 4. 安装依赖并构建本地编辑器
 
-进入安装目录，安装完整依赖（含前端构建所需的 devDependencies）并执行构建：
+首次安装时进入安装目录，安装完整依赖（含前端构建所需的 devDependencies）并执行构建：
 
 ```bash
 cd "<SKILLS_DIR>/ryan-westudio"
@@ -63,6 +65,8 @@ npm run build
 ```
 
 ---
+
+已有安装若已通过更新脚本完成构建和替换，直接验证，不要在目标目录重复构建。
 
 ## 5. 验证安装结果
 
@@ -77,7 +81,7 @@ npm run build
 
 确认安装与构建成功后，请向用户简洁汇报：
 
-1. **安装状态与路径**：说明 `ryan-westudio` 已成功安装并构建完成。
+1. **安装结果**：报告已安装的版本和绝对路径。如果当前会话尚未发现 `ryan-westudio`，提醒用户新开 Agent 会话后再调用。
 2. **如何使用**：告诉用户现在可以通过以下任意方式调用：
    - **发文章链接或本地文稿**：「用 `ryan-westudio` 帮我把这篇文章排成公众号版式：`<链接或文件路径>`」
    - **直接排当前对话里的文章**：「用 `ryan-westudio` 把刚才在对话里写好的这篇文章排成公众号版式」

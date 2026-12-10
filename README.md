@@ -19,11 +19,7 @@
 把下面这段话复制给你的 AI Agent，即可安装 Ryan-WeStudio：
 
 ```text
-请帮我从这个 GitHub 仓库安装 ryan-westudio 公众号排版 Skill：
-https://github.com/RyanChen1997/ryan-westudio
-
-请先阅读仓库 README.md 末尾的「给 AI Agent 的安装指引」，并参照仓库中的 AI_INSTALL.md 将它安装到你当前环境的 Skills 目录。
-完成依赖安装与构建后，确认你能识别 ryan-westudio，并告诉我怎么调用。
+请阅读 https://raw.githubusercontent.com/RyanChen1997/ryan-westudio/main/AI_INSTALL.md 并按说明将 WeStudio 开源版安装到当前 Agent。
 ```
 
 > [!TIP]
