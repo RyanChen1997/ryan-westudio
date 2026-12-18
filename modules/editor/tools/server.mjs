@@ -105,7 +105,7 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
   app.get('/api/project', (_req, res) => res.json(store.current));
   app.get('/api/design-assets/butterfly.png', (_req, res) => res.type('image/png').send(butterflyPNG));
   app.get('/api/design-assets/:templateId/:role.png', async (req, res) => {
-    res.type('image/png').send(await readDesignAsset(req.params.templateId, req.params.role));
+    res.type('image/png').send(await readDesignAsset(req.params.templateId, req.params.role, req.query.theme ?? null));
   });
   app.put('/api/project', requireLease, express.json({ limit: '30mb' }), async (req, res) => {
     const result = await store.save(req.body.snapshot, req.body.baseRevision); res.json({ revision: result.revision, assets: store.assets });

@@ -1,3 +1,4 @@
+import { themedTemplate } from '../../templates/color-themes.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
 import { mastheadStyles } from './masthead.mjs';
 import { arrangePanels, topLevelBlocks } from './panels.mjs';
@@ -30,13 +31,13 @@ function romanNumeral(number) {
   }
   return result;
 }
-const renderAssetRef = (id, role) => `template:${id}:${role}`;
+export const renderAssetRef = (id, role, themeId) => `template:${id}:${role}${themeId ? ':' + themeId : ''}`;
 export const liveImage = ref => {
   if (ref === 'builtin:butterfly') return '/api/design-assets/butterfly.png';
   if (ref.startsWith('asset:')) return `/assets/${ref.slice(6)}`;
   if (ref.startsWith('template:')) {
-    const [, id, role] = ref.split(':');
-    return `/api/design-assets/${id}/${role}.png`;
+    const [, id, role, themeId] = ref.split(':');
+    return `/api/design-assets/${id}/${role}.png${themeId ? '?theme=' + themeId : ''}`;
   }
   return ref;
 };
@@ -73,7 +74,7 @@ function scaledImage(tree, scale) {
 }
 
 export function presentation(input, { arrange = true } = {}) {
-  const template = getTemplate(input.attrs.templateId);
+  const template = themedTemplate(getTemplate(input.attrs.templateId),input.attrs.themeId);
   const t = template.tokens;
   const blocks = t.blocks ?? {};
   const doc = arrange ? arrangePanels(input, template.layout) : input;
@@ -89,10 +90,14 @@ export function presentation(input, { arrange = true } = {}) {
     if (type === 'masthead') {
       const styles = mastheadStyles(template, doc.attrs.pageMargin);
       tree = element('section', styles.masthead, ['$children']);
+      if (styles.art) {
+        const picture = element('img', styles.art, [], { src: '@asset:masthead', 'aria-hidden': 'true', 'data-decorative': 'true' });
+        tree = element('section', styles.frame, styles.above ? [picture, tree] : [tree, picture]);
+      }
       inside = children.map(part => ({ node: part, templateId: template.id, inside: [],
         tree: element('p', joinCSS(styles[part.type], visualCSS(part.attrs)), ['$text']) }));
     } else if (type === 'articleRun') {
-      tree = element('section', importedOuterCSS(doc, template), ['$children']);
+      tree = element('section', joinCSS('display:flow-root', importedOuterCSS(doc, template)), ['$children']);
       inside = sequence(children, context, { end: last, topLevel });
     } else if (type === 'designPanel') {
       const frames = template.layout.panel?.frames ?? [['section', '']];
@@ -149,7 +154,7 @@ export function presentation(input, { arrange = true } = {}) {
     const [tag, css, parts, attributes] = tree;
     tree = element(tag, joinCSS(css, visualCSS(a)), parts, attributes);
     if (wrapper) tree = swapSlot(wrapper, '$children', tree);
-    return { node, tree, inside, number, itemNumber, templateId: template.id };
+    return { node, tree, inside, number, itemNumber, templateId: template.id, themeId: template.themeId };
   }
   // The parent's last index is significant; partitioning into panels does not reset it.
   return { template, doc, children: sequence(doc.content || [], 'main', { topLevel: true }) };
@@ -164,7 +169,7 @@ export function resolveTree(tree, spec, resolveImage) {
     return tree;
   }
   const [tag, rawStyle, children, attributes] = tree;
-  const ref = role => resolveImage(renderAssetRef(spec.templateId, role));
+  const ref = role => resolveImage(renderAssetRef(spec.templateId, role, spec.themeId));
   const style = rawStyle.replace(/@asset:([a-zA-Z\d]+)/g, (_value, role) => ref(role));
   const attrs = { ...attributes };
   if (tag === 'img') {

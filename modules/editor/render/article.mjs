@@ -1,3 +1,4 @@
+import { themedTemplate } from '../../templates/color-themes.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
 import { isOuterBlock } from './panels.mjs';
 import { visualCSS } from './visual-style.mjs';
@@ -53,7 +54,7 @@ export function renderArticle(doc, resolveImage) {
   return element('section', rootCSS(doc, template), children.map(nodeHTML).join(''));
 }
 export function editorCSS(doc) {
-  const template = getTemplate(doc.attrs.templateId);
+  const template = themedTemplate(getTemplate(doc.attrs.templateId), doc.attrs.themeId);
   const base = `.tiptap{min-height:0;outline:none;}.tiptap :is(p,h1,h2,h3,h4,blockquote,ul,ol,li,pre,code,span,strong,em,a,th,td){font-family:inherit;font-size:inherit;color:inherit;line-height:inherit;}.tiptap [contenteditable="false"]{white-space:inherit}.tiptap .ProseMirror-selectednode{outline:2px solid #3278c7}`;
   const inlineSelectors = { bold: 'strong', italic: 'em', code: ':not(pre) > code', link: 'a' };
   const marks = importedMarks(template);

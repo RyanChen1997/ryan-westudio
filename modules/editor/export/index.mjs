@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { load } from 'cheerio';
+import { renderAssetRef } from '../render/paiban-design.mjs';
+import { mastheadProfiles } from '../../templates/mastheads.mjs';
 import { renderArticle } from '../render/article.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
 import { readDesignAsset } from '../../templates/assets.mjs';
@@ -17,9 +19,12 @@ export async function articleImages(snapshot, store) {
     images.set(ref, buffer);
   }
   const template = getTemplate(snapshot.doc.attrs.templateId);
-  for (const role of Object.keys(template.provenance?.assets || {})) {
-    const buffer = await readDesignAsset(template.id, role);
-    images.set(`template:${template.id}:${role}`, buffer);
+  const roles = Object.keys(template.provenance?.assets || {});
+  if (snapshot.doc.content[0]?.type === 'masthead' && mastheadProfiles[template.id]) roles.push('masthead');
+  const { themeId } = snapshot.doc.attrs;
+  for (const role of roles) {
+    const buffer = await readDesignAsset(template.id, role, themeId);
+    images.set(renderAssetRef(template.id, role, themeId), buffer);
   }
   return images;
 }

@@ -133,6 +133,12 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .studio .template-card .astryx-button.template-select[data-variant="ghost"]:is(:disabled,[aria-disabled="true"]) {position:absolute;inset:0;width:100%;height:100%;min-height:0;align-items:flex-end;justify-content:flex-start;padding:0 9px 10px;border:0;border-radius:var(--card-radius);background:transparent;color:var(--fg);font-weight:550;}
 .studio .template-card .template-select:focus-visible {outline:2px solid var(--accent-hover);outline-offset:-3px;}
 .adjustment-heading {font-size:14px!important;font-weight:600!important;margin-bottom:16px!important;}
+.theme-picker {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-1);border-bottom:1px solid var(--border);padding-bottom:var(--space-4);margin-bottom:var(--space-4);}
+.theme-picker .adjustment-heading {grid-column:1 / -1;}
+.studio .astryx-button.theme-choice {height:auto;min-height:2.75rem;padding:var(--space-2) 0;flex-direction:column;gap:var(--space-2);color:var(--muted);font-size:.75rem;}
+.studio .astryx-button.theme-choice[aria-pressed="true"] {color:var(--fg);font-weight:600;}
+.theme-choice .theme-chip {display:grid;place-items:center;flex:none;min-width:1.375rem;width:1.375rem;height:1.375rem;border-radius:50%;background:linear-gradient(135deg,var(--chip-main) 70%,var(--chip-detail) 70%);color:var(--chip-check,var(--accent-on));}
+.theme-choice[aria-pressed="true"] .theme-chip {outline:1.5px solid var(--chip-main);outline-offset:2px;}
 .format-parameter {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;}
 .parameter-label {display:flex;align-items:center;gap:9px;color:var(--fg-2);font-size:13px;}
 .parameter-label svg {color:var(--muted);}

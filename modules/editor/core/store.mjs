@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { schema, assignIds, validateStyle, validatePageMargin, validateCropPercent, visualKeys } from './schema.mjs';
 import { parseMarkdown, toMarkdown, semantics } from './markdown.mjs';
+import { validateColorTheme } from '../../templates/color-themes.mjs';
 import { getTemplate, recommendTemplate, replacementTemplateId } from '../../templates/registry.mjs';
 import { assertSourceMarkdown } from './source-validation.mjs';
 import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
@@ -35,7 +36,7 @@ export class ProjectStore {
       const replacement = replacementTemplateId(saved.doc?.attrs?.templateId);
       if (replacement) {
         // A retired design is replaced only on project open, never on an active editor's save.
-        const doc = arrangePanels({ ...saved.doc, attrs: { ...saved.doc.attrs, templateId: replacement } }, getTemplate(replacement).layout);
+        const doc = arrangePanels({ ...saved.doc, attrs: { ...saved.doc.attrs, templateId: replacement, themeId: null } }, getTemplate(replacement).layout);
         saved = { ...saved, doc };
       }
       this.validate(saved);
@@ -88,6 +89,7 @@ export class ProjectStore {
     const normalized = node.toJSON();
     if (JSON.stringify(arrangePanels(normalized, layout)) !== JSON.stringify(normalized)) throw new Error('章节版式与模板不一致');
     validatePageMargin(node.attrs.pageMargin);
+    validateColorTheme(node.attrs.templateId, node.attrs.themeId);
     if (snapshot.markdown !== toMarkdown(snapshot.doc) || JSON.stringify(semantics(parseMarkdown(snapshot.markdown))) !== JSON.stringify(semantics(snapshot.doc))) throw new Error('快照 Markdown 不一致');
     const ids = new Set();
     node.descendants(n => {

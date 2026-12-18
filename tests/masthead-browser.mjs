@@ -34,7 +34,7 @@ try {
   await page.keyboard.insertText('新');
   await page.getByText(/已保存 · Markdown 已同步/).waitFor(); await page.reload(); await mast.waitFor();
   assert.equal(await mast.locator('p').nth(1).textContent(),'副题新');
-  const properties = el => [...el.children].map(p => { const s = getComputedStyle(p), r = p.getBoundingClientRect(); return [p.textContent,s.color, p.querySelector('strong') && getComputedStyle(p.querySelector('strong')).color,s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight,s.textAlign,Math.round(r.width), Math.round(r.height)]; });
+  const properties = el => [...el.querySelectorAll('section,img,p')].map(p => { const s = getComputedStyle(p), r = p.getBoundingClientRect(); return [p.textContent,s.color, p.querySelector('strong') && getComputedStyle(p.querySelector('strong')).color,s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight,s.textAlign,Math.round(r.width), Math.round(r.height)]; });
   snap = await req('snapshot');
   for (const {id} of templates) {
     snap = await req('operations',{expectedRevision:snap.revision, operations:[{type:'template',templateId:id}]});

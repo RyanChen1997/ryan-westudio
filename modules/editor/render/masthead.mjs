@@ -1,54 +1,74 @@
-import { featureMastheads, mastheadProfiles } from '../../templates/mastheads.mjs';
+import { mastheadDesign } from '../../templates/masthead-design.mjs';
+import { mix } from '../../templates/color-themes.mjs';
 
 const serif = 'Georgia,"Songti SC","Noto Serif CJK SC",serif';
-
-// Art direction controls rhythm and the small ornament, not alignment. A left
-// axis is an individual preset decision (e.g. the approved blue-sequence),
-// never inferred from a report label or from a left-aligned chapter heading.
-const directions = {
-  letter:     { size:32, weight:620, tracking:'.045em', leading:1.48, serif:true,  top:40, bottom:22, gap:28, rule:[26,1,'bottom'] },
-  folio:      { size:34, weight:620, tracking:'.065em', leading:1.46, serif:true,  top:52, bottom:28, gap:34, rule:[30,1,'top 22px'] },
-  ceremony:   { size:35, weight:750, tracking:'.055em', leading:1.42, serif:true,  top:49, bottom:26, gap:32, rule:[38,3,'bottom'] },
-  invitation: { size:32, weight:700, tracking:'.04em',  leading:1.4,  serif:false, top:42, bottom:24, gap:28, rule:[20,4,'top 18px'] },
-  report:     { size:34, weight:760, tracking:'.01em',  leading:1.32, serif:false, top:40, bottom:24, gap:30, rule:[46,2,'top 17px'] },
-  poster:     { size:36, weight:850, tracking:'-.015em',leading:1.26, serif:false, top:44, bottom:26, gap:32, rule:[52,5,'bottom'] },
-};
-
-function centeredRecipe([kind, ink, accent], paper, margin) {
-  const d = directions[kind], [width, height, position] = d.rule;
-  return {
-    paper: `background-color:${paper};background-image:linear-gradient(${accent},${accent});background-size:${width}px ${height}px;background-position:center ${position};background-repeat:no-repeat;`,
-    inset: Math.max(18, margin), top: d.top, bottom: d.bottom, serif: d.serif,
-    title: `color:${ink};text-align:center;font-size:${d.size}px;font-weight:${d.weight};letter-spacing:${d.tracking};line-height:${d.leading};margin:0 auto;`,
-    subtitle: `color:${ink};text-align:center;font-size:14px;letter-spacing:.08em;margin:12px 0 0;`,
-    quote: `color:${ink};text-align:left;max-width:26em;margin:${d.gap}px auto 0;line-height:1.9;`,
-  };
-}
 
 export function mastheadStyles(template, pageMargin) {
   const props = Object.fromEntries(template.tokens.outer.split(';').map(s => s.trim().split(/:(.*)/s).slice(0, 2)));
   const family = props['font-family'] || 'sans-serif';
-  const paper = props['background-color'] || 'var(--weui-BG-1,#ffffff)';
-  const profile = mastheadProfiles[template.id];
-  if (!profile) {
-    // Keep existing personal presets unchanged; this pass is built-ins only.
-    const ink = props.color || '#333333', edge = pageMargin ?? template.layout.pageMargin;
-    const base = `margin:0;text-indent:0;color:${ink};text-align:center;`;
-    return {
-      masthead: `display:block;box-sizing:border-box;width:100%;overflow-wrap:anywhere;background-color:${paper};padding:24px ${edge}px 18px;font-family:${family};`,
-      mastTitle: `${base}font-family:${serif};font-size:24px;font-weight:650;line-height:1.45;letter-spacing:.06em;text-wrap:balance;`,
-      mastSubtitle: `${base}margin-top:7px;font-family:${family};font-size:15px;font-weight:500;line-height:1.65;letter-spacing:.04em;`,
-      mastQuote: `${base}border-left:2px solid ${ink};padding-left:12px;margin:14px 0 0;text-align:left;font-family:${serif};font-size:15px;font-weight:400;line-height:1.85;letter-spacing:.02em;`,
-    };
+  const profile = mastheadDesign(template.id, template.themeId);
+  const { art, ink, main, detail, above, size, height, dark } = profile;
+  const face = profile.serif ? serif : family;
+  const edge = pageMargin ?? Math.max(20, template.layout.pageMargin);
+  const left = template.id === 'blue-sequence';
+  const align = left ? 'left' : 'center';
+  const accent = dark ? mix(detail,'#ffffff',.67) : mix(ink,main,.27);
+  const line = mix(profile.paper, dark ? detail : main, dark ? .7 : .35);
+  const ground = dark ? profile.paper : `var(--weui-BG-1,${profile.paper})`;
+  const weight = profile.serif ? 680 : 820;
+  // Borders, underlines and the headline remain editable even if images are blocked.
+  let frame = '', title = '', subtitle = '', top = above ? 10 : 44, bottom = above ? 35 : 8;
+  switch (art) {
+    case 'horizon': case 'orbit': case 'silk':
+      frame = `background-image:linear-gradient(165deg,${main}80,transparent 72%);`;
+      title = `text-shadow:0 2px 7px ${profile.paper};`;
+      subtitle = 'letter-spacing:.16em;';
+      break;
+    case 'deco': case 'lotus': case 'scroll':
+      frame = `border-top:3px double ${line};border-bottom:3px double ${line};`;
+      title = 'letter-spacing:.075em;';
+      subtitle = `display:table;padding:5px 14px;border-top:1px solid ${line};border-bottom:1px solid ${line};`;
+      break;
+    case 'prism':
+      frame = `border-top:6px solid ${main};background-image:linear-gradient(118deg,transparent 71%,${main}0c 71%,${main}0c 84%,transparent 84%);`;
+      title = 'letter-spacing:-.025em;';
+      subtitle = `border-left:3px solid ${main};padding-left:10px;display:table;`;
+      top = 34;
+      break;
+    case 'press':
+      title = `display:table;border-top:3px solid ${ink};border-bottom:1px solid ${ink};padding:10px 0;`;
+      frame = `border-bottom:1px solid ${line};`;
+      break;
+    case 'arc':
+      title = 'letter-spacing:.08em;';
+      bottom = 12;
+      break;
+    case 'papers':
+      title = `display:table;padding:6px 12px;border:2px solid ${ink};background-color:var(--weui-BG-2,#fff);box-shadow:5px 5px 0 ${detail};`;
+      break;
+    case 'confetti': case 'stars':
+      title = `display:table;background-image:linear-gradient(${detail}65,${detail}65);background-position:left 92%;background-size:100% .28em;background-repeat:no-repeat;`;
+      break;
+    case 'gallery':
+      title = 'letter-spacing:.09em;';
+      subtitle = `display:table;padding-top:7px;border-top:1px solid ${accent};`;
+      break;
+    case 'tide': case 'ridge':
+      frame = `background-image:linear-gradient(180deg,${main}0c,transparent 75%);`;
+      subtitle = 'letter-spacing:.15em;';
+      break;
+    case 'spray': case 'blossom':
+      subtitle = `display:table;padding:3px 14px;border-radius:20px;background-color:${main}17;`;
+      break;
   }
-  const feature = featureMastheads[template.id] ?? centeredRecipe(profile, paper, template.layout.pageMargin);
-  const face = feature.serif ? serif : family;
-  // keep-all prefers a punctuation boundary; anywhere still wraps a long
-  // unpunctuated title. No hard breaks or duplicated text in the document.
+  const margin = left ? '0' : '0 auto';
   return {
-    masthead: `display:block;box-sizing:border-box;width:100%;overflow-wrap:anywhere;${feature.paper}padding:${feature.top}px ${pageMargin ?? feature.inset}px ${feature.bottom}px;font-family:${family};`,
-    mastTitle: `max-width:10.8em;text-indent:0;font-family:${face};word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;${feature.title}`,
-    mastSubtitle: `text-indent:0;font-family:${family};font-weight:500;line-height:1.65;${feature.subtitle}`,
-    mastQuote: `text-indent:0;font-family:${face};font-size:15px;font-weight:400;letter-spacing:.02em;${feature.quote}`,
+    above,
+    frame: `display:block;box-sizing:border-box;width:100%;font-family:${family};font-size:14px;line-height:1.5;font-weight:400;color:${ink};background-color:${ground};${frame}`,
+    art: `display:block;width:100%;max-width:100%;aspect-ratio:780 / ${height};height:auto;margin:0;padding:0;border:none;`,
+    masthead: `display:block;box-sizing:border-box;width:100%;overflow-wrap:anywhere;padding:${top}px ${edge}px ${bottom}px;font-family:${family};`,
+    mastTitle: `box-sizing:border-box;max-width:min(100%,10.8em);text-indent:0;font-family:${face};word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;margin:${margin};color:${ink};text-align:${align};font-size:${size}px;font-weight:${weight};line-height:${profile.serif ? 1.43 : 1.32};letter-spacing:${profile.serif ? '.045em' : '.01em'};${title}`,
+    mastSubtitle: `box-sizing:border-box;max-width:100%;text-indent:0;font-family:${family};font-size:14px;font-weight:550;line-height:1.65;letter-spacing:.07em;color:${accent};margin:${margin};margin-top:14px;text-align:${align};${subtitle}`,
+    mastQuote: `box-sizing:border-box;max-width:26em;text-indent:0;text-align:left;font-family:${face};font-size:15px;font-weight:400;line-height:1.9;letter-spacing:.02em;color:${ink};margin:${margin};margin-top:28px;padding:3px 0 3px 13px;border-left:2px solid ${line};`,
   };
 }

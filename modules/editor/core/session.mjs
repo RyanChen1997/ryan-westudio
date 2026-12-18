@@ -7,6 +7,7 @@ import { extensions, assignIds, validateStyle, validatePageMargin, validateCropP
 import { IMAGE_SCALE_MAX, validateImageScale } from './image-scale.mjs';
 import { mastheadActions } from './masthead.mjs';
 import { toMarkdown } from './markdown.mjs';
+import { validateColorTheme } from '../../templates/color-themes.mjs';
 import { getTemplate } from '../../templates/registry.mjs';
 import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
 import { importedViewsPlugin } from './template-layout.mjs';
@@ -258,6 +259,11 @@ export class EditorSession {
             validatePageMargin(op.value);
             tr.setDocAttribute('pageMargin', op.value); break;
           }
+          case 'colorTheme': {
+            validateColorTheme(tr.doc.attrs.templateId, op.themeId);
+            if (tr.doc.attrs.themeId !== op.themeId) tr.setDocAttribute('themeId', op.themeId);
+            break;
+          }
           case 'template': {
             getTemplate(op.templateId);
             // Delete from the end so all other positions remain valid.
@@ -277,6 +283,7 @@ export class EditorSession {
             }
             tr.removeMark(0, tr.doc.content.size, this.editor.schema.marks.visual);
             tr.setDocAttribute('templateId', op.templateId);
+            tr.setDocAttribute('themeId', null);
             tr.setDocAttribute('pageMargin', null); break;
           }
           case 'positionPhoto': {

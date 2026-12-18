@@ -8,10 +8,11 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { Text, Heading } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import {
-  ArrowLeftRight, Bold, ChevronDown, Clipboard,
+  ArrowLeftRight, Bold, Check, ChevronDown, Clipboard,
   FileText, ImagePlus, Italic, List, ListOrdered, LockKeyhole, Minus, Monitor, Moon,
   Pencil, Plus, Quote, Redo2, RotateCcw, Save, Send, Smartphone, Sun, Type, Undo2,
 } from 'lucide-react';
+import { colorThemes } from '../../templates/color-themes.mjs';
 import { MAX_PAGE_MARGIN } from '../core/schema.mjs';
 import { editorCSS, getPageMargin, renderArticle } from '../render/article.mjs';
 import { liveImage } from '../render/paiban-design.mjs';
@@ -63,6 +64,21 @@ function PreviewChoices({ device, night, onDeviceChange, onNightChange }) {
     <Section padding={0} className="preview-group preview-theme" role="group" aria-label="预览明暗模式">
       {choices([[false, '白天模式', Sun], [true, '夜间模式', Moon]], night, onNightChange)}
     </Section>
+  </Section>;
+}
+
+function ThemePicker({ templateId, themeId, onTheme, disabled }) {
+  const themes = colorThemes(templateId);
+  if (!themes.length) return null;
+  return <Section padding={0} className="theme-picker" role="group" aria-label="主题色">
+    <Heading level={3} className="adjustment-heading">主题色</Heading>
+    {themes.map(({ id, name, main, detail, check }) => {
+      const active = themeId === id;
+      return <Button key={id ?? 'original'} label={name} aria-label={`主题色 · ${name}`} variant="ghost" size="sm"
+        className="theme-choice" isDisabled={disabled} aria-pressed={active} onClick={() => { if (!active) onTheme(id); }}
+        icon={<Text as="span" className="theme-chip" aria-hidden="true"
+          style={{ '--chip-main': main, '--chip-detail': detail, '--chip-check': check }}>{active && <Check size={13} strokeWidth={3} />}</Text>} />;
+    })}
   </Section>;
 }
 
@@ -250,10 +266,13 @@ export default function EditorFrame() {
             tabIndex={panel === value ? 0 : -1} aria-selected={panel === value} aria-controls={`${panelId}-content`} onClick={() => changePanel(value)} />)}
         </Section>
         <Section padding={0} className="inspector-content" role="tabpanel" id={`${panelId}-content`} aria-labelledby={`${panelId}-${panel}`}>
-          {panel === 'templates' ? <TemplateGallery selected={snapshot.doc.attrs.templateId}
+          {panel === 'templates' ? <TemplateGallery selected={snapshot.doc.attrs.templateId} themeId={snapshot.doc.attrs.themeId}
+            hasMasthead={snapshot.doc.content[0]?.type === 'masthead'}
             category={templateCategory} onCategoryChange={setTemplateCategory} disabled={layoutLocked}
             onSelect={templateId => execute({ type: 'template', templateId })} /> : <>
             <Heading level={2} className="inspector-title">样式调整</Heading>
+            <ThemePicker templateId={snapshot.doc.attrs.templateId} themeId={snapshot.doc.attrs.themeId}
+              onTheme={themeId => execute({ type: 'colorTheme', themeId })} disabled={layoutLocked} />
             <Heading level={3} className="adjustment-heading">格式参数</Heading>
             <Section padding={0} className="format-parameter">
               <Text className="parameter-label"><ArrowLeftRight size={16} />页边距</Text>

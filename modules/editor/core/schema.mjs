@@ -61,7 +61,7 @@ const ArticleDocument = Node.create({
   name: 'doc', topNode: true, content: '(block | designPanel | articleRun)+ | masthead (block | designPanel | articleRun)*',
   addAttributes: () => ({
     title: { default: '' }, digest: { default: '' },
-    templateId: { default: DEFAULT_TEMPLATE_ID }, pageMargin: { default: null },
+    templateId: { default: DEFAULT_TEMPLATE_ID }, themeId: { default: null }, pageMargin: { default: null },
   }),
 });
 export function validateCropPercent(value) {
