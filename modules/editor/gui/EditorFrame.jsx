@@ -317,7 +317,6 @@ export default function EditorFrame() {
           <Text role="status" aria-live="polite" className="status-message" data-failed={status.includes('失败') || status.includes('断开') || status.includes('未转存')}>
             {status}
           </Text>
-          <Text className="status-message">复制时上传图片至临时图床（2 分钟），失败转 ImgDrop（24 小时）</Text>
           {copyProgress && <Section padding={0} className="clipboard-upload-progress">
             <ProgressBar label={copyProgress.total ? '正在处理图片' : '正在准备复制'}
               value={copyProgress.done} max={copyProgress.total || 1}
