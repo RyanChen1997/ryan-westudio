@@ -6,14 +6,14 @@ import { uploadClipboardImage, clipboardImageLimit } from '../modules/editor/too
 import { hostClipboardImages } from '../modules/editor/gui/clipboard-image-host.mjs';
 
 const png = await readFile(new URL('../fixtures/article-sample.png',import.meta.url));
-const primary = 'https://img-upload.airyanchen.cc/api/img/upload';
+const primary = 'https://img-upload.qisimiaoxiang.site/api/img/upload';
 const secondary = 'https://imgdrop.dev/api/img/upload';
 const backupURL = 'https://test.public.blob.vercel-storage.com/i/sample.png';
 const signal = new AbortController().signal;
 function link(bytes, format = 'png') {
   const expiry = Date.now() + 120000;
   return {
-    url: 'https://img-upload.airyanchen.cc/i/ws-' + expiry + '-' + 'a'.repeat(32) + '.' + format,
+    url: 'https://img-upload.qisimiaoxiang.site/i/ws-' + expiry + '-' + 'a'.repeat(32) + '.' + format,
     mime: 'image/' + format, bytes, expiresAt: new Date(expiry).toISOString(), ttlSeconds: 120,
   };
 }
@@ -46,7 +46,7 @@ test('HTTP, invalid attachment, expiry, capacity, timeout and connection failure
     ()=>new Response(null,{status:507}),()=>new Response(null,{status:503}),
     ()=>new Response('bad json'),()=>{throw new TypeError('offline')},
     ()=>{throw new DOMException('expired','TimeoutError')},
-    ...[{url:ok.url+'?key=bad'},{url:ok.url.replace('airyanchen.cc','example.com')},
+    ...[{url:ok.url+'?key=bad'},{url:ok.url.replace('qisimiaoxiang.site','example.com')},
       {expiresAt:new Date(0).toISOString()},{mime:'text/html'},{ttlSeconds:500},{bytes:1}]
       .map(changes=>()=>Response.json({...ok,...changes})),
   ]) {
@@ -78,14 +78,14 @@ test('six CSS images and one body picture are deduplicated per click, never acro
     '<img src="'+u(6)+'" data-src="'+u(6)+'"><p>正文</p>';
   const input={html,text:'正文'};
   let n=0;
-  const send=async()=>({provider:'primary',url:'https://img-upload.airyanchen.cc/'+(++n)+'.png',expiresAt:Date.now()+120000});
+  const send=async()=>({provider:'primary',url:'https://img-upload.qisimiaoxiang.site/'+(++n)+'.png',expiresAt:Date.now()+120000});
   const copy=upload=>hostClipboardImages(input,{signal,verify(){},onProgress(){},upload});
   const first=await copy(send),second=await copy(send);
   assert.equal(n,14);
   assert.notEqual(first.html,second.html);
   assert.equal(first.text,'正文');
   assert.equal(first.html.includes('data:image'),false);
-  assert.equal(first.html.split('url(https://img-upload.airyanchen.cc/').length,7);
+  assert.equal(first.html.split('url(https://img-upload.qisimiaoxiang.site/').length,7);
   const result=await copy(async()=>({...await send(),expiresAt:Date.now()+5000}));
   assert.equal(result.html,html);
   assert.deepEqual(result.imagesHosted,{total:7,backup:0,inline:7});

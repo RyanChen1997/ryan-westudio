@@ -47,13 +47,13 @@ try {
   let failInitial = true, failAll = false, holdRace = false, releaseRace;
   const raceHold = new Promise(resolve => { releaseRace=resolve; });
   globalThis.fetch = async (url, options) => {
-    if (String(url) === 'https://img-upload.airyanchen.cc/api/img/upload') {
+    if (String(url) === 'https://img-upload.qisimiaoxiang.site/api/img/upload') {
       const file = options.body.get('file');
       attempts.push(file.size);
       if (!healthy) return new Response('full', { status: 507 });
       const until = Date.now() + 120000;
       const name = 'ws-' + until + '-' + attempts.length.toString(16).padStart(32,'0') + '.png';
-      return Response.json({url:'https://img-upload.airyanchen.cc/i/' + name, mime:file.type, bytes:file.size,
+      return Response.json({url:'https://img-upload.qisimiaoxiang.site/i/' + name, mime:file.type, bytes:file.size,
         ttlSeconds:120, expiresAt:new Date(until).toISOString()}, {status:201});
     }
     if (String(url) !== endpoint) return originalFetch(url, options);
@@ -133,7 +133,7 @@ try {
   assert.equal(attempts.length,6,'all unique images must try primary again');
   assert.equal(posts.length,4,'healthy primary must not contact ImgDrop');
   $=load(primary.html,null,false);
-  assert.ok(imgValues().every(([src,other])=>src===other && src.startsWith('https://img-upload.airyanchen.cc/i/')));
+  assert.ok(imgValues().every(([src,other])=>src===other && src.startsWith('https://img-upload.qisimiaoxiang.site/i/')));
   assert.equal(imgValues()[0][0],imgValues()[1][0]);
   assert.equal(primary.text,baseline.text);
   healthy=false;

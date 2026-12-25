@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 
-const primaryOrigin = 'https://img-upload.airyanchen.cc';
+const primaryOrigin = 'https://img-upload.qisimiaoxiang.site';
 const endpoint = 'https://imgdrop.dev/api/img/upload';
 const blobImageHost = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
 const uploadFileLimit = 4_400_000;
