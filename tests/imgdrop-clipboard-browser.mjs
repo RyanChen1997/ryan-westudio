@@ -89,6 +89,7 @@ try {
   await page.locator('.tiptap').waitFor();
   const copy = page.getByRole('button',{name:'复制到公众号',exact:true});
   await copy.waitFor();
+  assert.equal(await page.locator('.status-message').filter({ hasText: /临时图床|ImgDrop/ }).count(), 0);
   assert.equal(await page.getByRole('switch').count(),0);
   assert.deepEqual(posts,[]);
   const base = await api('snapshot','GET');
