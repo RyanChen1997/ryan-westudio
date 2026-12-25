@@ -6,6 +6,8 @@ import { Section } from '@astryxdesign/core/Section';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Text, Heading } from '@astryxdesign/core/Text';
+import { hostClipboardImages } from './clipboard-image-host.mjs';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import {
   ArrowLeftRight, Bold, Check, ChevronDown, Clipboard,
@@ -85,6 +87,8 @@ function ThemePicker({ templateId, themeId, onTheme, disabled }) {
 export default function EditorFrame() {
   const [api, setApi] = useState(null), [snapshot, setSnapshot] = useState(null);
   const [status, setStatus] = useState('正在连接本地会话…'), [error, setError] = useState('');
+  const [copyProgress, setCopyProgress] = useState(null);
+  const clipboardCopy = useRef(null);
   const [copying, setCopying] = useState(false), [layoutLocked, setLayoutLocked] = useState(false);
   const [night, setNight] = useState(false), [device, setDevice] = useState('desktop');
   const [panel, setPanel] = useState('templates');
@@ -120,6 +124,7 @@ export default function EditorFrame() {
       if (cancelled) return;
       if (locked) {
         uploadEpoch.current++;
+        clipboardCopy.current?.abort();
         fontRef.current?.removeAttribute('open');
         setPromotionOpen(false);
       }
@@ -127,7 +132,7 @@ export default function EditorFrame() {
     } })
       .then(dispose => { cleanup = dispose; if (cancelled) dispose(); })
       .catch(e => setError(e.message));
-    return () => { cancelled = true; alive.current = false; uploadGenerations.current.clear(); cleanup?.(); };
+    return () => { cancelled = true; alive.current = false; clipboardCopy.current?.abort(); uploadGenerations.current.clear(); cleanup?.(); };
   }, []);
   const nightHTML = useMemo(() => night && snapshot ? renderArticle(snapshot.doc, liveImage) : null, [snapshot?.revision, night]);
   async function action(callback) {
@@ -138,18 +143,38 @@ export default function EditorFrame() {
     return action(() => api.session.execute({ expectedRevision: api.session.revision, operations: [operation] }));
   }
   async function copy() {
+    if (clipboardCopy.current) return;
     if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('当前浏览器不支持富文本复制，请使用 Chrome 或 Edge');
+    const request = new AbortController();
+    clipboardCopy.current = request;
     setCopying(true);
+    setCopyProgress({ done: 0, total: 0 });
+    const output = api.copyCurrent((result, verify, upload) =>
+      hostClipboardImages(result, { signal: request.signal, verify, upload, onProgress: setCopyProgress }));
     try {
-      // Start the clipboard write within the click gesture; its blobs resolve from the latest state.
-      const output = api.exportCurrent();
+      // Reserve clipboard access within the click gesture. Image URLs resolve before the clipboard blobs.
       const writing = navigator.clipboard.write([new ClipboardItem({
         'text/html': output.then(result => new Blob([result.html], { type: 'text/html' })),
         'text/plain': output.then(result => new Blob([result.text], { type: 'text/plain' })),
       })]);
       const [result] = await Promise.all([output, writing]);
-      setStatus(`已复制 r${result.revision}，请在公众号编辑器粘贴，补标题与封面后由你发布。`);
-    } finally { setCopying(false); }
+      const { inline = 0, backup = 0, total = 0 } = result.imagesHosted ?? {};
+      const source = backup ? ' · 备用图床 ' + backup + ' 张' : '';
+      const message = inline ? ' · ' + inline + ' 张图未转存，请检查或重试'
+        : total ? ' · 请立即粘贴' : '。请到公众号编辑器粘贴。';
+      setStatus('已复制 r' + result.revision + source + message);
+    } catch (error) {
+      request.abort();
+      await output.catch(() => {});
+      if (error.name === 'AbortError') throw new Error('复制已中止，请在排版结束后重试。');
+      throw error;
+    } finally {
+      clipboardCopy.current = null;
+      if (alive.current) {
+        setCopying(false);
+        setCopyProgress(null);
+      }
+    }
   }
   function chooseImage(nodeId) {
     action(() => {
@@ -289,11 +314,18 @@ export default function EditorFrame() {
         <Section padding={0} className="inspector-footer">
           {image && <TextInput label="图注" isDisabled={layoutLocked} value={image.attrs.caption || ''} onChange={caption => execute({ type: 'replaceImage', nodeId: image.id, assetId: image.attrs.src.slice(6), caption })} width="100%" />}
           {error && <Text role="alert" className="editor-alert">{error}</Text>}
-          <Text role="status" aria-live="polite" className="status-message" data-failed={status.includes('失败') || status.includes('断开')}>
+          <Text role="status" aria-live="polite" className="status-message" data-failed={status.includes('失败') || status.includes('断开') || status.includes('未转存')}>
             {status}
           </Text>
+          <Text className="status-message">复制时上传图片至临时图床（2 分钟），失败转 ImgDrop（24 小时）</Text>
+          {copyProgress && <Section padding={0} className="clipboard-upload-progress">
+            <ProgressBar label={copyProgress.total ? '正在处理图片' : '正在准备复制'}
+              value={copyProgress.done} max={copyProgress.total || 1}
+              hasValueLabel formatValueLabel={(done, total) => `${done} / ${total} 张`}
+              isIndeterminate={copyProgress.total < 2 && !copyProgress.done} />
+          </Section>}
           <Section padding={0} className="output-actions" role="group" aria-label="公众号输出">
-            <Button label="复制到公众号" className="output-action" width="100%" variant="primary" icon={<Clipboard size={15} />} isLoading={copying} isDisabled={layoutLocked} onClick={() => action(copy)} />
+            <Button label="复制到公众号" className="output-action" width="100%" variant="primary" icon={<Clipboard size={15} />} isLoading={copying} isDisabled={layoutLocked || copying} onClick={() => action(copy)} />
             <Section padding={0} className="pro-output">
               <Button label="推送到草稿箱" aria-describedby={proLabelId} className="output-action" width="100%" icon={<Send size={15} />} variant="secondary" aria-haspopup="dialog" isDisabled={layoutLocked || copying} onClick={() => setPromotionOpen(true)} />
               <Text id={proLabelId} className="pro-ribbon">Pro</Text>

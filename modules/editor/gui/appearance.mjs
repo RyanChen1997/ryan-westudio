@@ -148,6 +148,7 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .studio .parameter-stepper .ui-icon-button {width:32px;height:32px;min-height:32px;min-width:32px;}
 .studio .margin-reset {margin-top:12px;padding-inline:0;font-size:12px;}
 .inspector-footer {flex-shrink:0;margin-top:18px;padding-top:18px;border-top:1px solid var(--border);}
+.clipboard-upload-progress {margin-block-start:var(--space-3);}
 .studio .output-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:var(--space-2);margin-top:var(--space-3);}
 .studio .output-actions .output-action {min-width:0;padding-inline:var(--space-2);}
 .studio .output-action[data-variant="primary"] {border-color:var(--accent-hover);}

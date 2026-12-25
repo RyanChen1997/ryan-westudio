@@ -21,6 +21,7 @@ try {
   browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage(), errors = [], externalRequests = [];
+  await context.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   let exportRequests = 0;
   page.on('request', request => {
     if (/^https?:/.test(request.url()) && !request.url().startsWith(runtime.url + '/')) externalRequests.push(request.url());
@@ -418,6 +419,7 @@ try {
   await context.close();
   const clipboardContext = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
   const clipboardPage = await clipboardContext.newPage();
+  await clipboardContext.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   clipboardPage.on('pageerror', error => errors.push(error.message));
   await clipboardPage.goto(`${runtime.url}/#token=${runtime.token}`);
   await clipboardPage.locator('.tiptap').waitFor();

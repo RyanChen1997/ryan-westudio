@@ -19,6 +19,7 @@ try {
     .then(() => '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', () => undefined);
   browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  await page.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {

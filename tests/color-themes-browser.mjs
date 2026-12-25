@@ -17,6 +17,7 @@ try {
   runtime = await createEditorServer({project,port:0,markdown,templateId:'blue-sequence'});
   browser = await chromium.launch({executablePath:process.env.CHROME_PATH || await fs.access(chrome).then(()=>chrome,()=>undefined)});
   const page = await browser.newPage({viewport:{width:1350,height:900},hasTouch:true});
+  await page.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   const errors = [];
   page.on('pageerror',e=>errors.push(e.message));
   // Reloading may revalidate a cached template PNG. Check the decoded image too.

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ProjectStore } from '../core/store.mjs';
 import { exportArticle, butterflyPNG } from '../export/index.mjs';
 import { readDesignAsset } from '../../templates/assets.mjs';
+import { clipboardImageLimit, pngSignature, uploadClipboardImage } from './clipboard-image-upload.mjs';
 const dist = fileURLToPath(new URL('../../../dist/', import.meta.url));
 export async function createEditorServer({ project, port = 4318, telemetry = null, startLayoutLocked = false, layoutLockMs = 5 * 60_000, ...input }) {
   const store = new ProjectStore(project);
@@ -121,6 +122,23 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
     const output = await exportArticle(store.current, store);
     verifyUnlocked();
     res.json(output);
+  });
+  app.post('/api/clipboard/images', requireLease, express.raw({ type: 'image/png', limit: clipboardImageLimit }), async (req, res) => {
+    const verifyUnlocked = beginUnlockedAction();
+    const revision = req.get('x-article-revision');
+    if (revision !== String(store.current.revision)) return res.status(409).json({ error: '复制期间文章已变化' });
+    if (!Buffer.isBuffer(req.body) || !req.body.subarray(0, pngSignature.length).equals(pngSignature)) {
+      return res.status(415).json({ error: '图床上传只支持 PNG 图片' });
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    try {
+      const image = await uploadClipboardImage(req.body, controller.signal);
+      verifyUnlocked();
+      if (revision !== String(store.current.revision)) return res.status(409).json({ error: '复制期间文章已变化' });
+      res.json(image);
+    } finally { res.off('close', cancel); }
   });
   function requireActivePage(page = active) {
     if (page !== active || page?.readyState !== WebSocket.OPEN) throw Object.assign(new Error('请先打开编辑器；不会创建服务端编辑副本'), { status: 409 });

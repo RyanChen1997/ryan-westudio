@@ -15,6 +15,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || await fs.access(chrome).then(() => chrome, () => undefined) });
   const context = await browser.newContext({ permissions: ['clipboard-read','clipboard-write'], viewport:{width:390,height:844} });
   const page = await context.newPage(), copy = await context.newPage(), errors = [];
+  await context.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${runtime.url}/#token=${runtime.token}`); await page.locator('.tiptap').waitFor();
   const req = async (route, body) => {

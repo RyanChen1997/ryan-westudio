@@ -57,6 +57,29 @@ export async function connectEditor({ onReady, onState, onStatus, onLayoutLock }
     if (session.revision !== result.revision) throw new SessionError('导出期间内容已变化，请重新复制或导出', 409);
     return result;
   }
+  async function copyCurrent(prepare) {
+    const revision = session.revision, verifyLayout = guardLayout();
+    const verify = () => {
+      verifyLayout();
+      if (disposed || ws.readyState !== WebSocket.OPEN) throw new SessionError('编辑会话已断开，请重新打开后复制', 409);
+      if (session.revision !== revision) throw new SessionError('复制期间文章已变化，请重新复制', 409);
+    };
+    const output = await exportCurrent(revision);
+    verify();
+    const upload = async (image, signal) => {
+      verify();
+      const response = await fetch('/api/clipboard/images', {
+        method: 'POST', body: image, signal,
+        headers: { 'Content-Type': image.type, 'X-Editor-Lease': lease, 'X-Article-Revision': String(revision) },
+      });
+      if (!response.ok) throw new Error('图床上传失败');
+      verify();
+      return response.json();
+    };
+    const prepared = await prepare(output, verify, upload);
+    verify();
+    return prepared;
+  }
   async function upload(url, file, type) {
     const verify = guardLayout();
     const result = await fetch(url, { method: 'POST', headers: { 'X-Editor-Lease': lease, 'Content-Type': type }, body: file });
@@ -80,7 +103,7 @@ export async function connectEditor({ onReady, onState, onStatus, onLayoutLock }
       if (disposed) return session.destroy();
       onLayoutLock(layoutLocked);
       onReady({ editorOpened: () => request('/api/telemetry/opened'),
-        session, save: () => flush(session.revision), exportCurrent: () => exportCurrent(session.revision),
+        session, save: () => flush(session.revision), copyCurrent,
         upload: file => upload('/api/assets', file, file.type || 'application/octet-stream'),
       });
       onState(session.snapshot()); onStatus(`已保存 · Markdown 已同步 · r${savedRevision}`); return;
