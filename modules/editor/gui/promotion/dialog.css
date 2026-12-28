@@ -1,11 +1,3 @@
-.pro-promotion {
-  --promo-bg: var(--surface);
-  --promo-ink: var(--fg);
-  --promo-muted: var(--muted);
-  --promo-accent: var(--accent);
-  --promo-on-accent: var(--accent-on);
-  --promo-close-bg: color-mix(in srgb, var(--promo-ink) 6%, transparent);
-}
 dialog.pro-promotion {
   border-radius: var(--panel-radius);
   background: var(--promo-bg);
@@ -16,6 +8,20 @@ dialog.pro-promotion {
 dialog.pro-promotion::backdrop {
   background: rgb(17 25 46 / 46%);
   backdrop-filter: blur(3px);
+}
+dialog.pro-promotion[data-minimizing] {
+  pointer-events: none;
+  background: var(--promo-accent);
+  opacity: 0;
+  transition: background-color 285ms ease-in, opacity 90ms 290ms;
+}
+dialog.pro-promotion[data-minimizing]::backdrop {
+  opacity: 0;
+  transition: opacity 280ms;
+}
+.pro-promotion[data-minimizing] .pro-surface {
+  opacity: 0;
+  transition: opacity 210ms ease-in 25ms;
 }
 .pro-surface {
   position: relative;

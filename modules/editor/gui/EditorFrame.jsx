@@ -94,6 +94,7 @@ export default function EditorFrame() {
   const [panel, setPanel] = useState('templates');
   const [templateCategory, setTemplateCategory] = useState(null);
   const [promotionOpen, setPromotionOpen] = useState(false);
+  const proDock = useRef(null);
   const offeredOnOpen = useRef(false);
   const uploadRef = useRef(null), fontRef = useRef(null), uploadTarget = useRef(null), toolsRef = useRef(null);
   const uploadGenerations = useRef(new Map()), uploadEpoch = useRef(0), alive = useRef(true);
@@ -224,7 +225,7 @@ export default function EditorFrame() {
   const shell = content => <>
     <style>{appearanceCSS}</style>
     <AppShell height="fill" variant="section"><Section padding={0} className="studio">{content}</Section></AppShell>
-    {ready && <ProPromotion open={promotionOpen && !layoutLocked} onOpenChange={setPromotionOpen} />}
+    {ready && <ProPromotion open={promotionOpen && !layoutLocked} onOpenChange={setPromotionOpen} dockRef={proDock} />}
   </>;
   if (!ready) return shell(<Section className="editor-loading"><Heading level={1}>公众号文章编辑器</Heading><Text role="status">{status}</Text>{error && <Text role="alert">{error}</Text>}</Section>);
 
@@ -288,7 +289,7 @@ export default function EditorFrame() {
           {night && <NightReading html={nightHTML} night />}
         </Section>
         </Section>
-        <ProPromotionTab disabled={layoutLocked} onClick={() => setPromotionOpen(true)} />
+        <ProPromotionTab dockRef={proDock} disabled={layoutLocked} onClick={() => setPromotionOpen(true)} />
       </section>
 
       <Section padding={0} className="inspector" role="complementary" aria-label="排版面板">

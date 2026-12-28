@@ -342,7 +342,7 @@ try {
     const trigger = page.getByRole('button', { name: '推送到草稿箱', exact: true });
     await trigger.click(); await dialog.waitFor();
     const pitch = await dialog.textContent();
-    for (const benefit of ['私人模板', '公众号草稿箱', '内置模板', '后续更新']) assert.ok(pitch.includes(benefit), benefit);
+    for (const benefit of ['私人模板', '确认后推送到草稿箱', '内置模板', '后续更新']) assert.ok(pitch.includes(benefit), benefit);
     assert.equal(await cta.getAttribute('href'), purchaseURL);
     assert.equal(await cta.getAttribute('target'), '_blank');
     await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });

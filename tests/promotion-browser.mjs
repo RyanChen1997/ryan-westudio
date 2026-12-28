@@ -35,48 +35,64 @@ try {
   const capture = async name => {
     if (evidence) await page.screenshot({ animations: 'disabled', path: path.join(evidence, name + '.png') });
   };
-  for (const design of ['offer', 'showcase', 'compare']) {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${runtime.url}/?promo=${design}#token=${runtime.token}`);
-    await dialog.waitFor();
-    assert.ok(await dialog.evaluate((el, name) => el.classList.contains('pro-' + name) && el.matches(':modal'), design));
-    assert.equal(await buy.getAttribute('href'), 'https://westudio.airyanchen.cc/account');
-    assert.equal(await buy.getAttribute('rel'), 'noopener noreferrer');
-    for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568]]) {
-      await viewport(width, height);
-      await capture(`${design}-${width}`);
-      const bounds = await dialog.evaluate(el => {
-        const box = el.getBoundingClientRect(), surface = el.querySelector('.pro-surface');
-        return { fits: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth,
-          overflow: surface.scrollWidth - surface.clientWidth, scroll: surface.scrollHeight - surface.clientHeight };
-      });
-      assert.ok(bounds.fits && bounds.overflow <= 1, `${design} at ${width}`);
-      assert.ok(bounds.scroll <= 1, `${design} actions should fit at ${width}×${height}`);
-    }
-    if (design === 'showcase') {
-      await viewport(1440, 900);
-      for (const label of ['行业周报', '艺术指南']) {
-        const previous = await dialog.locator('img').first().getAttribute('src');
-        await dialog.getByRole('button', { name: label }).click();
-        await dialog.locator('img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
-        assert.notEqual(await dialog.locator('img').first().getAttribute('src'), previous);
-        await capture(label);
-      }
-    }
-    await close.click();
-    await dialog.waitFor({ state: 'hidden' });
-    if (design === 'offer' && evidence) {
-      for (const [width, height] of [[1440, 900], [390, 844]]) {
-        await viewport(width, height);
-        await capture('background-' + width);
-      }
-    }
+  const dock = page.getByRole('button', { name: '升级到 WeStudio Pro', exact: true });
+  const draft = page.getByRole('button', { name: '推送到草稿箱', exact: true });
+  const table = dialog.getByRole('table', { name: '开源版与 Pro 版功能对比' });
+  await page.goto(`${runtime.url}/#token=${runtime.token}`);
+  await table.waitFor();
+  assert.ok(await dialog.evaluate(el => el.matches(':modal')));
+  assert.equal(await buy.getAttribute('href'), 'https://westudio.airyanchen.cc/account');
+  assert.equal(await buy.getAttribute('rel'), 'noopener noreferrer');
+  for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568]]) {
+    await viewport(width, height);
+    await capture('comparison-' + width);
+    const bounds = await dialog.evaluate(el => {
+      const box = el.getBoundingClientRect(), surface = el.querySelector('.pro-surface');
+      return { fits: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth,
+        overflow: surface.scrollWidth - surface.clientWidth, scroll: surface.scrollHeight - surface.clientHeight };
+    });
+    assert.ok(bounds.fits && bounds.overflow <= 1 && bounds.scroll <= 1, `dialog should fit at ${width}×${height}`);
+  }
+  // No intermediate shrinking state when the OS requests reduced motion.
+  await close.click();
+  assert.equal(await page.locator('[data-minimizing]').count(), 0);
+  await dialog.waitFor({ state: 'hidden' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await viewport(width, height);
     await page.reload();
+    await table.waitFor();
+    for (const [index, entry] of [dock, draft, dock].entries()) {
+      await close.click();
+      // Sample the actual motion just before the modal closes.
+      const landing = await dialog.evaluate(el => {
+        const animation = el.getAnimations().find(a => a.effect.getKeyframes().some(k => k.clipPath));
+        if (!animation) throw new Error('Expected the dialog to shrink toward the dock');
+        animation.pause();
+        animation.currentTime = animation.effect.getTiming().duration - 1;
+        const rect = el.getBoundingClientRect();
+        const result = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width };
+        animation.play();
+        return result;
+      });
+      await dialog.waitFor({ state: 'hidden' });
+      const bar = await dock.boundingBox();
+      assert.ok(bar.y > height * .8 && bar.y + bar.height <= height, 'dock stays near the bottom');
+      assert.ok(Math.abs(landing.x - bar.x - bar.width / 2) < 2 && Math.abs(landing.y - bar.y - bar.height / 2) < 2
+        && Math.abs(landing.width - bar.width) < 2, JSON.stringify({ landing, bar }));
+      if (width === 390) {
+        const editor = await page.locator('.studio').boundingBox();
+        assert.ok(editor.y + editor.height <= bar.y, 'the dock must not cover the editor');
+      }
+      if (!index) await capture('dock-' + width);
+      await entry.click();
+      await table.waitFor();
+    }
     await continueEditing(page);
     assert.equal(runtime.store.current.revision, 0);
   }
   assert.deepEqual(errors, []);
-  console.log('PASS Pro dialogs: three designs, responsive layouts, sample switching, dismissal and reload');
+  console.log('PASS Pro comparison: responsive layouts, minimize to dock, reopen, reduced motion and reload');
 } finally {
   await browser?.close();
   await runtime?.close();
