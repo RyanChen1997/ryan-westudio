@@ -47,8 +47,10 @@ function botanicals({art,main,detail,ink}) {
 
 }
 
-function landscape({main,detail,ink,paper,height}) {
-  const light = detail, sunX = 304;
+function landscape({art,main,detail,ink,paper,height}) {
+  const night = art === 'moon';
+  const light = night ? mix(detail,white,.44) : detail;
+  const sunX = night ? 504 : 304;
   const ridge = (y,phase,tint) => {
     const curve = repeat(197,i => {
       const x = i * 4 - 2, a = x + phase;
@@ -57,12 +59,13 @@ function landscape({main,detail,ink,paper,height}) {
     });
     return path(curve+'V200H-2Z',tint)+stroke(curve,light,1.4,.65);
   };
-  const color = n => mix(paper,main,n);
+  const color = n => mix(paper,night ? mix(main,white,.26) : main,n);
   return disk(sunX,79,50,light) + ring(sunX,79,56,light,.9) +
-    stroke('M442 35q11 -3 17 5q9 -12 18 -9M493 53q9 -5 15 2q7 -11 17 -9M462 66q7 -3 11 2q6 -7 11 -6',ink,2) +
+    (night ? repeat(38,i => disk(i*113%780,10+(i*i*37+i*23)%85,1+i%2,white,.65)) :
+      stroke('M442 35q11 -3 17 5q9 -12 18 -9M493 53q9 -5 15 2q7 -11 17 -9M462 66q7 -3 11 2q6 -7 11 -6',ink,2)) +
     ridge(107,180,color(.22)) + ridge(127,360,color(.46)) +
     path('M-10 145Q160 115 390 128T790 118V200H0Z','url(#mist)') +
-    ridge(152,280,color(.74)) + ridge(180,64,mix(main,ink,.55)) +
+    ridge(152,280,color(.74)) + ridge(180,64,night ? mix(paper,'#000000',.3) : mix(main,ink,.55)) +
     repeat(11,i => stroke(`M0 ${height-14+i*3} Q190 ${height-64+i*4} 370 ${height-12+i*2} T780 ${height-43+i*5}`,light,1,.63));
 }
 
@@ -179,7 +182,7 @@ function filigree({art,main,detail,ink,dark}) {
 
 const painters = {
   spray:botanicals, blossom:botanicals,
-  ridge:landscape, tide:ribbons, silk:ribbons, stars:celestial, orbit:celestial,
+  ridge:landscape, moon:landscape, tide:ribbons, silk:ribbons, stars:celestial, orbit:celestial,
   arc:geometry, gallery:geometry, confetti:geometry, papers:geometry, press:geometry, prism:geometry,
   deco:filigree, lotus:filigree, scroll:filigree, horizon,
 };

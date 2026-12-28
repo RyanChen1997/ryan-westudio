@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import manifest from '../package.json' with { type: 'json' };
 import { load } from 'cheerio';
 import { renderArticle, editorCSS, getPageMargin } from '../modules/editor/render/article.mjs';
 import { installDOM, snapshot } from './helpers.mjs';
@@ -17,20 +18,42 @@ installDOM();
 const run = (session, ...operations) => session.execute({ expectedRevision: session.revision, operations });
 const firstParagraph = session => session.snapshot().nodes.find(n => n.type === 'paragraph');
 
-test('registry ships exactly the 23 selected templates', async () => {
+test('registry ships exactly the selected templates', async () => {
   assert.deepEqual(templates.map(t => t.id), [
     'apricot-notes', 'bci-weekly', 'beijing-art-calendar', 'blue-sequence', 'ceramic-exhibition',
     'cinnabar-chapters', 'coffee-dialogue', 'cosmos-story', 'cyan-report', 'moonlit-copybook',
     'palace-guide', 'pingshan-blue-gold', 'sakura-campus', 'spring-art-guide', 'wycombe-picnic',
     'xiaomi-keynote', 'seneasy-lilac-notes', 'seneasy-blue-rule', 'violet-field-notes',
-    'amber-festival', 'blue-swatches', 'pine-orange-poster', 'ink-chapter',
+    'amber-festival', 'blue-swatches', 'pine-orange-poster', 'ink-chapter', 'grass-vinyl',
   ]);
-  for (const id of ['elegant-minimal', 'wechat-blue-yellow', 'user-seneasy-starlight', 'user-violet-field-notes']) assert.throws(() => getTemplate(id), /未知模板/);
+  for (const id of ['elegant-minimal', 'wechat-blue-yellow', 'user-seneasy-starlight', 'user-violet-field-notes', 'user-grass-vinyl']) assert.throws(() => getTemplate(id), /未知模板/);
   assert.equal(recommendTemplate('日常笔记'), DEFAULT_TEMPLATE_ID);
   assert.equal(recommendTemplate('科技资讯'), TECH_TEMPLATE_ID);
   assert.deepEqual((await fs.readdir('modules/templates/presets')).sort(), templates.map(t => t.id).sort());
   await assert.rejects(fs.stat('scripts/presets'));
 });
+test('edition counts match the README comparison and the open-source catalog', async () => {
+  const readme = await fs.readFile('README.md', 'utf8');
+  const rows = readme.split('\n').filter(line => line.includes('内置多套排版模板'));
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].split('|').slice(2, 4).map(s => s.trim()),
+    [`${templates.length} 套`, `${manifest.proTemplateCount} 套`]);
+  assert.ok(readme.includes(`内置 ${templates.length} 套模板`));
+  assert.ok(readme.includes(`[${templates.length} 套模板](references/style-presets.md)`));
+});
+
+test('grass-vinyl keeps a plain centered photo, card artwork and inset tables', () => {
+  const id = 'grass-vinyl';
+  const markdown = '![照片](asset:photo)\n\n| 日期 | 记事 |\n| --- | --- |\n| 周一 | 放晴 |';
+  const $ = load(renderArticle(parseMarkdown(markdown, id), ref => ref), null, false);
+  assert.equal($('img').length, 1);
+  assert.match($('img').attr('style'), /width:90%;/);
+  assert.doesNotMatch($.html(), /background-image|wings/);
+  assert.match($('table').parent().attr('style'), /padding:0 15px/);
+  const card = renderArticle(parseMarkdown(':::card\n# 回放\n\n夏日的风。\n:::', id), ref => ref);
+  for (const role of ['vinyl', 'horizon', 'player']) assert.ok(card.includes(`template:${id}:${role}`), role);
+});
+
 test('Pine Orange Poster: the opener is unique and ignores card headings', () => {
   const id = 'pine-orange-poster';
   const chapters = Array.from({ length: 14 }, (_, index) => `# 章节 ${index + 1}`).join('\n\n');
@@ -294,6 +317,7 @@ test('store: retired presets migrate once without rewriting article content or u
     ['elegant-minimal', DEFAULT_TEMPLATE_ID], ['wechat-blue-yellow', TECH_TEMPLATE_ID], ['user-seneasy-starlight', DEFAULT_TEMPLATE_ID], ['jade-docs', DEFAULT_TEMPLATE_ID],
     ['user-violet-field-notes', 'violet-field-notes'], ['user-amber-festival', 'amber-festival'],
     ['user-blue-swatches', 'blue-swatches'], ['user-pine-orange-poster', 'pine-orange-poster'], ['user-ink-chapter', 'ink-chapter'],
+    ['user-grass-vinyl', 'grass-vinyl'],
   ]) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'wechat-retired-preset-'));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
@@ -309,6 +333,7 @@ test('store: retired presets migrate once without rewriting article content or u
     session.destroy();
     const old = structuredClone(store.current);
     old.doc.attrs.templateId = retired;
+    if (retired === 'user-grass-vinyl') old.doc.attrs.themeId = 'lagoon';
     await fs.writeFile(path.join(directory, 'project.json'), JSON.stringify(old));
     const reopened = new ProjectStore(directory), restored = await reopened.open();
     assert.deepEqual(restored, { ...old, revision: old.revision + 1, doc: { ...old.doc, attrs: { ...old.doc.attrs, templateId: replacement } } });

@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { schema, assignIds, validateStyle, validatePageMargin, validateCropPercent, visualKeys } from './schema.mjs';
 import { parseMarkdown, toMarkdown, semantics } from './markdown.mjs';
-import { validateColorTheme } from '../../templates/color-themes.mjs';
+import { colorThemes, validateColorTheme } from '../../templates/color-themes.mjs';
 import { getTemplate, recommendTemplate, replacementTemplateId } from '../../templates/registry.mjs';
 import { assertSourceMarkdown } from './source-validation.mjs';
 import { arrangePanels, isLayoutContainer } from '../render/panels.mjs';
@@ -36,7 +36,10 @@ export class ProjectStore {
       const replacement = replacementTemplateId(saved.doc?.attrs?.templateId);
       if (replacement) {
         // A retired design is replaced only on project open, never on an active editor's save.
-        const doc = arrangePanels({ ...saved.doc, attrs: { ...saved.doc.attrs, templateId: replacement, themeId: null } }, getTemplate(replacement).layout);
+        const attrs = saved.doc.attrs;
+        const sameDesign = attrs.templateId === `user-${replacement}`;
+        const themeId = sameDesign && colorThemes(replacement).some(t => t.id === attrs.themeId) ? attrs.themeId : null;
+        const doc = arrangePanels({ ...saved.doc, attrs: { ...attrs, templateId: replacement, themeId } }, getTemplate(replacement).layout);
         saved = { ...saved, doc };
       }
       this.validate(saved);

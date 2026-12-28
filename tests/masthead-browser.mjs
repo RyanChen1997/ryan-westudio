@@ -93,5 +93,5 @@ try {
   await page.bringToFront();
   const clipboard = await page.evaluate(async()=> (await (await navigator.clipboard.read())[0].getType('text/html')).text());
   assert.ok(clipboard.includes('副题新') && clipboard.includes('引言')); assert.deepEqual(errors,[]);
-  console.log('PASS masthead: GUI conversion, typing, save/refresh, AI on same page, 23 live/export mobile layouts and clipboard');
+  console.log(`PASS masthead: GUI conversion, typing, save/refresh, AI on same page, ${templates.length} live/export mobile layouts and clipboard`);
 } finally { await browser?.close(); await runtime?.close(); await fs.rm(project,{recursive:true,force:true}); }

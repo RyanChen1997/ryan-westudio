@@ -7,6 +7,7 @@ const compositions = {
   spray:    { height:136, above:true, serif:true, size:33 },
   blossom:  { height:154, above:true, serif:true, size:33 },
   ridge:    { height:186, serif:true, size:35 },
+  moon:     { height:192, dark:true, serif:true, size:35 },
   orbit:    { height:178, dark:true, size:34 },
   stars:    { height:128, above:true, size:33 },
   horizon:  { height:196, dark:true, size:36 },

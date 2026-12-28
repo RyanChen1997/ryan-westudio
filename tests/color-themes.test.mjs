@@ -27,8 +27,14 @@ test('all built-ins offer five distinct palettes with a live and an exportable i
     const options = colorThemes(id), art = new Set(), styles = new Set();
     assert.equal(options.length,5,id);
     assert.equal(options[0].id,null);
-    assert.equal(options.at(-1).id,'orange',id);
-    assert.equal(options.at(-1).name,'橙黄',id);
+    if (id === 'grass-vinyl') {
+      assert.deepEqual(options.map(t => [t.id, t.name]), [
+        [null,'青野'], ['lagoon','潮汐'], ['rose','暮樱'], ['amber','落日'], ['haze','暮霭'],
+      ]);
+    } else {
+      assert.equal(options.at(-1).id,'orange',id);
+      assert.equal(options.at(-1).name,'橙黄',id);
+    }
     assert.equal(new Set(options.map(p => p.main)).size,5,id);
     assert.equal(themedTemplate(template,null), template);
     for (const {id:themeId} of options) {
@@ -56,7 +62,7 @@ test('all built-ins offer five distinct palettes with a live and an exportable i
     plain.doc.attrs.themeId = options[1].id;
     assert.doesNotMatch(renderArticle(plain.doc,liveImage),/masthead\.png/);
   }
-  assert.equal(designs.size,17);
+  assert.equal(designs.size,18);
 });
 
 test('color is one undoable transaction preserving document content, user overrides, images and save/CAS', async t => {

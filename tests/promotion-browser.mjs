@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { templates } from '../modules/templates/registry.mjs';
+import manifest from '../package.json' with { type: 'json' };
 import { createEditorServer } from '../modules/editor/tools/server.mjs';
 import { continueEditing } from './promotion.mjs';
 
@@ -42,13 +44,14 @@ try {
   const table = dialog.getByRole('table', { name: '开源版与 Pro 版功能对比' });
   await page.goto(`${runtime.url}/#token=${runtime.token}`);
   await table.waitFor();
-  assert.deepEqual(await table.locator('tbody tr').first().locator('td').allTextContents(), ['23 套', '55 套']);
   assert.equal(await dockButton.isVisible(), false);
   assert.ok(await dialog.evaluate(el => el.matches(':modal')));
   assert.equal(await buy.getAttribute('href'), 'https://westudio.airyanchen.cc/account');
   assert.equal(await buy.getAttribute('rel'), 'noopener noreferrer');
   for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568]]) {
     await viewport(width, height);
+    assert.deepEqual(await table.locator('tbody tr').first().locator('td').allTextContents(),
+      [`${templates.length} 套`, `${manifest.proTemplateCount} 套`]);
     await capture('comparison-' + width);
     const bounds = await dialog.evaluate(el => {
       const box = el.getBoundingClientRect(), surface = el.querySelector('.pro-surface');

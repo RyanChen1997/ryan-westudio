@@ -19,7 +19,7 @@ export function mastheadStyles(template, pageMargin) {
   // Borders, underlines and the headline remain editable even if images are blocked.
   let frame = '', title = '', subtitle = '', top = above ? 10 : 44, bottom = above ? 35 : 8;
   switch (art) {
-    case 'horizon': case 'orbit': case 'silk':
+    case 'horizon': case 'orbit': case 'silk': case 'moon':
       frame = `background-image:linear-gradient(165deg,${main}80,transparent 72%);`;
       title = `text-shadow:0 2px 7px ${profile.paper};`;
       subtitle = 'letter-spacing:.16em;';

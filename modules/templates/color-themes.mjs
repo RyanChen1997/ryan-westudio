@@ -1,4 +1,5 @@
 import { mastheadProfiles } from './mastheads.mjs';
+import { templates } from './registry.mjs';
 
 // Curated pairs: the second pigment keeps e.g. gold trim distinct from blue ink.
 const palette = (id, name, main, detail, ink) => ({ id, name, main, detail, ink });
@@ -21,11 +22,20 @@ const orange = {
   ...palette('orange','橙黄','#f68408','#ffcf32','#753006'),
   heading: '#aa4900', darkPaper: '#602704', check: '#542100',
 };
-const choices = new Map(Object.entries(mastheadProfiles).map(([id, profile]) => [id, [
-  palette(null, '原色', profile.main, profile.detail, profile.ink),
-  ...profile.variants.map(key => palettes.find(p => p.id === key)),
-  orange,
-]]));
+const choices = new Map(templates.map(({ id, themes }) => {
+  const profile = mastheadProfiles[id];
+  // Retain the exact theme IDs and colors when promoting an existing preset.
+  if (themes) return [id, themes.map(theme => ({
+    ...theme,
+    ink: theme.colors?.[profile.ink] ?? profile.ink,
+    paper: theme.colors?.[profile.paper] ?? profile.paper,
+  }))];
+  return [id, [
+    palette(null, '原色', profile.main, profile.detail, profile.ink),
+    ...profile.variants.map(key => palettes.find(p => p.id === key)),
+    orange,
+  ]];
+}));
 export const colorThemes = id => choices.get(id) ?? [];
 export function validateColorTheme(templateId, themeId) {
   if (themeId !== null && !colorThemes(templateId).some(p => p.id === themeId)) throw new Error('当前模板不支持该主题色');
@@ -53,6 +63,13 @@ const distance = (a,b) => 1 - Math.cos(a-b);
 export function pigmentMapper(id, themeId) {
   validateColorTheme(id, themeId);
   const profile = mastheadProfiles[id], theme = colorThemes(id).find(p => p.id === themeId);
+  if (theme?.colors) {
+    // Explicit substitutions preserve the designer's contrast, neutral tones
+    // and alpha. A single lookup also avoids cascading A -> B -> C mappings.
+    const replacements = new Map(Object.entries(theme?.colors ?? {}).map(([from,to]) =>
+      [parseInt(from.slice(1), 16), rgb(to)]));
+    return (r,g,b) => replacements.get((r << 16) | (g << 8) | b) ?? [r,g,b];
+  }
   const primary = hue(...rgb(profile.main)), secondary = hue(...rgb(profile.detail));
   const mono = id === 'ink-chapter' || id === 'spring-art-guide';
   const inks = [theme.main,theme.detail].map(color => {
@@ -107,7 +124,15 @@ export function themedTemplate(template, themeId = null) {
     });
   function recolor(value) {
     if (typeof value === 'string') return css(value);
-    if (Array.isArray(value)) return value.map(recolor);
+    if (Array.isArray(value)) {
+      // An element's children can contain literal '#rrggbb' labels.
+      // Style only its CSS field, never the slot, label or asset reference.
+      if (template.themes && typeof value[0] === 'string' && typeof value[1] === 'string') {
+        const [tag, style, children, attrs] = value;
+        return children ? [tag, css(style), children.map(c => typeof c === 'string' ? c : recolor(c)), attrs] : [tag, css(style)];
+      }
+      return value.map(recolor);
+    }
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v]) => [k,recolor(v)]));
     return value;
   }

@@ -58,6 +58,7 @@ try {
   assert.equal(categories.assignments['amber-festival'], 'festive');
   assert.equal(categories.assignments['blue-swatches'], 'creative');
   assert.equal(categories.assignments['pine-orange-poster'], 'creative');
+  assert.equal(categories.assignments['grass-vinyl'], 'creative');
   await category(categories.labels[categories.assignments['apricot-notes']]).click();
   assert.deepEqual(await snapshot(), initial, 'category changes only filter cards');
   const apricot = gallery.getByRole('button', { name: '杏暖手记', exact: true });

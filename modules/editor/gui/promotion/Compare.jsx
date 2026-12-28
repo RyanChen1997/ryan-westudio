@@ -1,10 +1,11 @@
 import React from 'react';
 import { Crown, FileText, LayoutTemplate, Paintbrush, Send } from 'lucide-react';
 import { templates } from '../../../templates/registry.mjs';
+import { proTemplateCount } from '../../../../package.json';
 import './compare.css';
 
 const rows = [
-  [LayoutTemplate, '内置模板', `${templates.length} 套`, <><strong>55</strong> 套</>],
+  [LayoutTemplate, '内置模板', `${templates.length} 套`, <><strong>{proTemplateCount}</strong> 套</>],
   [FileText, '文章排版', '套用内置模板', <>复刻喜欢的文章排版<br />生成私人模板</>],
   [Paintbrush, '局部样式', '手动调整样式', '复刻静态和动态样式'],
   [Send, '公众号草稿', '手动复制粘贴', '一键推送到草稿箱'],

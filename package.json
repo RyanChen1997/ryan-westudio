@@ -1,6 +1,7 @@
 {
   "name": "ryan-westudio",
   "version": "0.1.15",
+  "proTemplateCount": 58,
   "description": "本地 Tiptap 公众号协作编辑器",
   "scripts": {
     "build": "vite build",

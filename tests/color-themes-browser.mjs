@@ -127,7 +127,7 @@ try {
   await compact.setContent('<body style="margin:0">'+blocks.join('')+'</body>');
   const overflows = await compact.locator('main').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.dataset.variant));
   assert.deepEqual(overflows,[]);
-  console.log('PASS theme picker: adjustments tab only, gallery parity, keyboard, touch, undo/redo, save, reload, night, themed PNG parity, copy and 115 narrow layouts');
+  console.log(`PASS theme picker: adjustments tab only, gallery parity, keyboard, touch, undo/redo, save, reload, night, themed PNG parity, copy and ${blocks.length} narrow layouts`);
 } finally {
   await browser?.close(); await runtime?.close(); await fs.rm(project,{recursive:true,force:true});
 }

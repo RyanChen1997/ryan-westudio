@@ -153,6 +153,9 @@ export function presentation(input, { arrange = true } = {}) {
     } else throw new Error(`无迁入模板样式的节点: ${type}`);
     const [tag, css, parts, attributes] = tree;
     tree = element(tag, joinCSS(css, visualCSS(a)), parts, attributes);
+    // A host can reset table width and margins. Keep the optional inset off
+    // the table itself so full-width siblings need no negative margins.
+    if (type === 'table' && blocks.tableFrame) tree = element('section', blocks.tableFrame, [tree]);
     if (wrapper) tree = swapSlot(wrapper, '$children', tree);
     return { node, tree, inside, number, itemNumber, templateId: template.id, themeId: template.themeId };
   }

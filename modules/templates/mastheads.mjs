@@ -32,4 +32,5 @@ export const mastheadProfiles = Object.freeze({
   'blue-swatches':        profile('papers','123f69','2b83bf','53cace',cool),
   'pine-orange-poster':   profile('arc','183b30','305646','ff9227',green),
   'ink-chapter':          profile('press','191919','333333','989898',warm),
+  'grass-vinyl':          profile('moon','25482e','25482e','b2cf87',[]),
 });
