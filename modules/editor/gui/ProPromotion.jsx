@@ -10,9 +10,9 @@ const website = 'https://westudio.airyanchen.cc/account';
 
 export function ProPromotionTab({ dockRef, onClick, disabled }) {
   return <aside ref={dockRef} className="pro-dock" aria-label="Pro 版介绍">
-    <Button label="升级到 WeStudio Pro" variant="primary" className="pro-dock-button" width="100%"
-      icon={<Crown size={17} aria-hidden="true" />} aria-haspopup="dialog" isDisabled={disabled} onClick={onClick}
-      endContent={<ChevronUp size={16} aria-hidden="true" />} />
+    <Button label="升级到 WeStudio Pro" variant="primary" size="sm" className="pro-dock-button"
+      icon={<Crown size={14} aria-hidden="true" />} aria-haspopup="dialog" isDisabled={disabled} onClick={onClick}
+      endContent={<ChevronUp size={14} aria-hidden="true" />} />
   </aside>;
 }
 

@@ -85,13 +85,15 @@ try {
       await dialog.waitFor({ state: 'hidden' });
       await dock.waitFor();
       const bar = await dock.boundingBox();
+      const pill = await page.locator('.pro-dock').boundingBox();
+      assert.ok(pill.width <= 200 && pill.height <= 32, 'keep the upgrade tab compact');
+      if (width === 390) assert.ok(bar.height >= 44, 'keep the tap target large enough on phones');
       assert.ok(bar.y > height * .8 && bar.y + bar.height <= height, 'dock stays near the bottom');
       assert.ok(Math.abs(landing.x - bar.x - bar.width / 2) < 2 && Math.abs(landing.y - bar.y - bar.height / 2) < 2
         && Math.abs(landing.width - bar.width) < 2, JSON.stringify({ landing, bar }));
-      if (width === 390) {
-        const editor = await page.locator('.studio').boundingBox();
-        assert.ok(editor.y + editor.height <= bar.y, 'the dock must not cover the editor');
-      }
+      const editor = await page.locator(width === 390 ? '.studio' : '.editor-stage').boundingBox();
+      assert.ok(editor.y + editor.height <= bar.y, 'the dock must not cover the editor');
+      assert.ok(height - editor.y - editor.height <= 48, 'reserve only a narrow strip below the editor');
       if (!index) await capture('dock-' + width);
       await entry.click();
       await table.waitFor();

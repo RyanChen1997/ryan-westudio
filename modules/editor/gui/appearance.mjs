@@ -153,11 +153,11 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .studio .output-actions .output-action {min-width:0;padding-inline:var(--space-2);}
 .studio .output-action[data-variant="primary"] {border-color:var(--accent-hover);}
 .studio .output-action[data-variant="secondary"] {border-color:var(--selected-border);}
-.pro-dock {flex:none;align-self:center;width:min(20rem,90%);margin-top:var(--space-2);border-radius:var(--card-radius);}
+.pro-dock {display:flex;flex:none;align-self:center;width:fit-content;margin-block:var(--space-1) -12px;border-radius:1rem;}
 /* Keep the landing rectangle measurable until the dialog finishes shrinking. */
 body:has(dialog.pro-promotion[open]) .pro-dock {visibility:hidden;}
-.studio .astryx-button.pro-dock-button[data-variant="primary"] {height:2.75rem;border:0;border-radius:inherit;background:var(--accent-hover);box-shadow:0 4px 14px #5031a82b;font-size:.875rem;gap:var(--space-3);}
-.studio .astryx-button.pro-dock-button[data-variant="primary"]:hover:not([aria-disabled="true"]):not(:disabled) {background:var(--accent);}
+.studio .astryx-button.pro-dock-button[data-variant="primary"] {height:1.75rem;min-height:0;padding:0 var(--space-3);border:0;border-radius:inherit;background:var(--accent-hover);box-shadow:0 2px 6px #5031a820;font-size:.75rem;gap:6px;}
+.studio .astryx-button.pro-dock-button[data-variant="primary"]:hover:not([aria-disabled="true"]):not(:disabled) {background-color:var(--accent);}
 .pro-dock-button .lucide-crown {color:var(--pro-gold);}
 .studio .pro-output {position:relative;min-width:0;}
 .studio .pro-ribbon {position:absolute;inset-block-start:0;inset-inline-end:var(--space-1);padding:.125rem .375rem;border:1px solid var(--pro-edge);border-radius:calc(var(--control-radius) / 3);background:var(--pro-gold);color:var(--pro-ink);font:700 .625rem/1 var(--font-body);letter-spacing:.02em;transform:translateY(-55%) rotate(25deg);pointer-events:none;}
@@ -222,8 +222,10 @@ body:has(dialog.pro-promotion[open]) .pro-dock {visibility:hidden;}
   .studio .output-actions .output-action{padding-inline:var(--space-1);gap:var(--space-1);font-size:12px;}
 }
 @media(max-width:670px) {
-  .studio{--editor-sticky-inset:178px;height:calc(100dvh - 4.25rem - env(safe-area-inset-bottom));overflow:auto;scroll-padding-top:calc(var(--editor-sticky-inset) + var(--editor-tools-height,0px));}
-  .pro-dock{position:fixed;z-index:3;inset-inline:0;bottom:calc(var(--space-3) + env(safe-area-inset-bottom));margin:auto;width:min(18rem,80%);}
+  .studio{--editor-sticky-inset:178px;height:calc(100dvh - 2.75rem - env(safe-area-inset-bottom));overflow:auto;scroll-padding-top:calc(var(--editor-sticky-inset) + var(--editor-tools-height,0px));}
+  .pro-dock{position:fixed;z-index:3;inset-inline:0;bottom:calc(var(--space-2) + env(safe-area-inset-bottom));margin:auto;}
+  /* Transparent edges enlarge the tap target while the animation lands on the visible pill. */
+  .studio .astryx-button.pro-dock-button[data-variant="primary"]{height:2.75rem;margin-block:-.5rem;border-block:.5rem solid transparent;border-radius:1rem / 1.375rem;background-clip:padding-box;box-shadow:none;}
   .editor-header{height:var(--editor-sticky-inset);grid-template-columns:minmax(0,1fr);grid-template-rows:62px 52px 63px;padding-inline:13px;gap:0;position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--surface) 96%,transparent);backdrop-filter:blur(8px);}
   .editor-header-start{grid-column:1;grid-row:1;}.editor-title-field{width:100%;}.preview-controls{grid-column:1;grid-row:2;align-self:start;}.editor-actions{grid-column:1;grid-row:3;justify-self:center;gap:8px;}
   .editor-layout{display:flex;flex:initial;flex-direction:column;padding:17px 13px;gap:22px;min-height:auto;}
