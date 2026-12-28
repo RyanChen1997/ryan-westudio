@@ -1,0 +1,53 @@
+.pro-promotion.pro-offer {
+  --promo-bg: rgb(16 26 43);
+  --promo-ink: rgb(250 248 243);
+  --promo-muted: rgb(193 205 224);
+  --promo-accent: rgb(255 219 147);
+  --promo-on-accent: rgb(47 33 9);
+  --promo-close-bg: rgb(255 255 255 / 8%);
+}
+
+.pro-offer .offer-content {
+  color: var(--promo-ink);
+  padding: clamp(1.25rem, 6vw, 2.25rem);
+  background: radial-gradient(ellipse at 95% 25%, rgb(63 94 133 / 45%), transparent 58%), var(--promo-bg);
+}
+
+.pro-offer .offer-header { position: relative; }
+.pro-offer .offer-brand { font: 650 1.125rem/1.3 var(--font-body); letter-spacing: -.025em; }
+.pro-offer .offer-brand b,
+.pro-offer .offer-heading strong { color: var(--promo-accent); font-weight: inherit; }
+.pro-offer .offer-heading {
+  margin: 1.35rem 0 .65rem;
+  font: 700 clamp(1.8rem, 7.5vw, 2.625rem)/1.2 var(--font-body);
+  letter-spacing: .02em;
+}
+
+.pro-offer .offer-updates { margin: 0; color: var(--promo-muted); font: 500 .875rem/1.5 var(--font-body); }
+.pro-offer .offer-ribbon {
+  position: absolute;
+  right: -2%;
+  top: 50%;
+  width: 54%;
+  transform: translateY(-50%) rotate(-12deg);
+  color: var(--promo-accent);
+  pointer-events: none;
+}
+
+.pro-offer .offer-benefits {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: .85rem 1.25rem;
+  border-top: thin solid rgb(255 255 255 / 16%);
+  margin: 1.5rem 0 1.75rem;
+  padding-top: 1.35rem;
+  font: 400 .9375rem/1.55 var(--font-body);
+}
+.pro-offer .offer-benefits dt { font-weight: 600; }
+.pro-offer .offer-benefits dd { margin: 0; color: var(--promo-muted); text-wrap: balance; }
+.pro-offer .pro-actions .pro-buy { flex: 1; }
+
+@media (max-width: 30rem) {
+  .pro-offer .offer-ribbon { width: 48%; top: 49%; }
+  .pro-offer .offer-benefits { margin: 1.125rem 0 1.25rem; padding-top: 1rem; gap: .75rem; font-size: .875rem; }
+}

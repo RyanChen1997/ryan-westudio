@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import { choosePhoto } from './photo-picker.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -55,6 +56,7 @@ try {
   const headingTop = async id => block(id).evaluate(el => el.getBoundingClientRect().top);
 
   await page.goto(`${runtime.url}/#token=${runtime.token}`); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   const initial = await snapshot(), paragraph = initial.nodes.find(node => node.type === 'paragraph');
   await openMenu(paragraph.id);
   assert.deepEqual(await page.getByRole('menu', { name: '块操作', exact: true }).getByRole('menuitem').allTextContents(), ['删除此块', '在上方插入块', '在下方插入块']);
@@ -228,6 +230,7 @@ try {
   await choosePhoto(page, groupImages.nth(2), wide);
   await groupImages.locator('xpath=self::img[@alt="winter-riverside.png"]').waitFor();
   await page.reload(); await groupImages.nth(2).waitFor();
+  await continueEditing(page);
   assert.equal(await groupImages.first().getAttribute('src'), blank);
   await groupImages.nth(1).hover(); await page.locator('.photo-replace-mask').waitFor();
   await page.screenshot({ path: path.join(evidence, 'photo-placeholder-hover.png') });
@@ -248,6 +251,7 @@ try {
   assert.equal(dialogs, chooserCount); assert.equal(crop.markdown, start.markdown);
   await button('撤销').click(); assert.deepEqual((await snapshot()).doc, start.doc);
   await button('重做').click(); await page.reload(); await subject.waitFor();
+  await continueEditing(page);
   const expectedPosition = `${pannedPhoto.attrs.cropX}% 50%`;
   assert.equal(await subject.evaluate(el => getComputedStyle(el).objectPosition), expectedPosition);
   const groupExport = await fetch(`${runtime.url}/api/tools/export`, { method: 'POST', headers, body: JSON.stringify({ expectedRevision: (await snapshot()).revision }) });
@@ -287,8 +291,8 @@ try {
   const previews = extras.getByRole('button'); assert.equal(await previews.count(), 11);
   assert.deepEqual(await previews.locator('.locked-badge').allTextContents(), Array(11).fill('Pro'));
   await previews.filter({ hasText: '浆果双栏名片' }).click();
-  const promotion = page.getByRole('dialog', { name: '升级到 Ryan-WeStudio-Pro' });
-  await promotion.waitFor(); assert.equal(await promotion.getByRole('link').getAttribute('href'), 'https://westudio.airyanchen.cc/');
+  const promotion = page.getByRole('dialog', { name: '升级到 WeStudio Pro' });
+  await promotion.waitFor(); assert.equal(await promotion.getByRole('link').getAttribute('href'), 'https://westudio.airyanchen.cc/account');
   assert.equal(context.pages().length, 1); await promotion.getByRole('button', { name: '继续编辑' }).click();
   assert.deepEqual((await snapshot()).doc, beforePreview); assert.equal((await snapshot()).nodes.find(n=>n.id===previewSlot.id).type,'paragraph');
   // A concurrent edit of the placeholder must not be silently replaced by a chosen style.
@@ -368,6 +372,7 @@ try {
   const saved = await snapshot();
   await fetch(`${runtime.url}/api/tools/save`, { method: 'POST', headers, body: JSON.stringify({ expectedRevision: saved.revision }) });
   await page.reload(); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   assert.deepEqual((await snapshot()).doc, saved.doc);
   const exported = await fetch(`${runtime.url}/api/tools/export`, { method: 'POST', headers, body: JSON.stringify({ expectedRevision: saved.revision }) }).then(res => res.json());
   assert.doesNotMatch(exported.html, /data-block-ui|data-outline-ui|选择区块样式|区块操作菜单/);
@@ -376,6 +381,7 @@ try {
   const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const touchPage = await touch.newPage(); touchPage.on('pageerror', error => errors.push(error.message));
   await touchPage.goto(`${runtime.url}/#token=${runtime.token}`); await touchPage.locator('.tiptap').waitFor();
+  await continueEditing(touchPage);
   const beforeTouch = await snapshot();
   await touchPage.getByRole('button', { name: '展开文章目录', exact: true }).tap();
   await touchPage.locator('.outline-popover').waitFor();

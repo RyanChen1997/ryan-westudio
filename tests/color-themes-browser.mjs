@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -42,6 +43,7 @@ try {
   const mast = page.locator('.tiptap [data-article-node="masthead"]');
   const image = mast.locator('img');
   await page.goto(runtime.url+'/#token='+runtime.token);
+  await continueEditing(page);
   await image.waitFor();
   const start = await req('snapshot');
   assert.equal(await page.locator('.theme-picker').count(),0);
@@ -68,6 +70,7 @@ try {
   assert.equal(await active.textContent(),'松青');
   await req('save',{expectedRevision:(await req('snapshot')).revision});
   await page.reload(); await image.waitFor();
+  await continueEditing(page);
   await image.evaluate(img=>img.decode());
   await settings.click();
   assert.equal(await active.textContent(),'松青');
@@ -90,6 +93,7 @@ try {
   assert.ok(await page.locator('.theme-choice').evaluateAll(buttons=>buttons.every(b=>b.getBoundingClientRect().width>=44)));
   await req('save',{expectedRevision:orange.revision});
   await page.reload(); await image.waitFor();
+  await continueEditing(page);
   await image.evaluate(img=>img.decode());
   await settings.click();
   assert.equal(await active.textContent(),'橙黄');

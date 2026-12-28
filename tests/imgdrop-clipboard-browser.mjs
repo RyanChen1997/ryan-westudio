@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -86,6 +87,7 @@ try {
   assert.equal(directAttempt.status,409);
   assert.equal(posts.length,0,'a non-editor client cannot use the image relay');
   await page.goto(`${runtime.url}/#token=${runtime.token}`);
+  await continueEditing(page);
   await page.locator('.tiptap').waitFor();
   const copy = page.getByRole('button',{name:'复制到公众号',exact:true});
   await copy.waitFor();
@@ -140,6 +142,7 @@ try {
   healthy=false;
 
   await page.reload();
+  await continueEditing(page);
   await copy.waitFor();
   failAll=true;
   await copy.click();
@@ -152,6 +155,7 @@ try {
   failAll=false;
 
   await page.reload();
+  await continueEditing(page);
   await copy.waitFor();
   holdRace=true;
   await copy.click();

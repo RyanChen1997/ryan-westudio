@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -21,15 +22,17 @@ try {
   const open = async () => {
     runtime = await start(); await Promise.all([ready(), page.goto(`${runtime.url}/#token=${runtime.guiToken ?? runtime.token}`)]);
     await page.locator('.tiptap').waitFor();
+    await continueEditing(page);
     assert.equal(await page.getByText('使用统计与隐私', { exact: true }).count(), 0);
   };
   await open(); assert.equal(events.length, 1);
-  await Promise.all([ready(), page.reload()]); assert.equal(events.length, 1);
+  await Promise.all([ready(), page.reload()]); await continueEditing(page); assert.equal(events.length, 1);
   const blocked = await context.newPage();
   const denied = new Promise(resolve => blocked.on('websocket', ws => ws.on('framereceived', frame => {
     if (JSON.parse(frame.payload).method === 'blocked') resolve();
   })));
   await blocked.goto(runtime.url); await denied; assert.equal(await blocked.locator('.tiptap').count(), 0);
+  assert.equal(await blocked.getByRole('dialog').count(), 0);
   assert.equal(events.length, 1); await blocked.close();
   await page.goto('about:blank'); await runtime.close(); runtime = null;
   process.env.WESTUDIO_TELEMETRY = '0'; await open(); assert.equal(events.length, 1);

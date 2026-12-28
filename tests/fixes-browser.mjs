@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -29,6 +30,7 @@ try {
   const block = id => page.locator(`.tiptap [data-node-id="${id}"]`);
   const chooser = page.getByLabel('上传图片', { exact: true });
   await page.goto(`${runtime.url}/#token=${runtime.token}`); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   const make = color => sharp({ create: { width: 96, height: 64, channels: 3, background: color } }).png().toBuffer();
   const [blue, red, green] = await Promise.all(['#2255ff', '#ff2200', '#00aa33'].map(make));
   const file = (name, buffer) => ({ name, mimeType: 'image/png', buffer });

@@ -153,13 +153,11 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .studio .output-actions .output-action {min-width:0;padding-inline:var(--space-2);}
 .studio .output-action[data-variant="primary"] {border-color:var(--accent-hover);}
 .studio .output-action[data-variant="secondary"] {border-color:var(--selected-border);}
-.pro-dock {position:sticky;inset-block-end:0;z-index:3;display:grid;justify-items:center;flex:none;block-size:1.75rem;overflow:hidden;border-block-end:1px solid var(--border);background:var(--bg);}
-.studio .astryx-button.pro-dock-button {min-height:3.5rem;align-items:flex-start;padding-block-start:.32rem;border-color:var(--pro-edge);border-radius:var(--card-radius);background:var(--surface);color:var(--pro-ink);}
-.studio .astryx-button.pro-dock-button:hover {background:color-mix(in srgb,var(--pro-gold) 20%,var(--surface));}
+.pro-dock {position:sticky;inset-block-end:0;z-index:3;display:grid;justify-items:center;flex:none;padding-block-start:var(--space-2);background:var(--bg);}
+.studio .astryx-button.pro-dock-button[data-variant="secondary"] {border-color:var(--pro-edge);border-radius:2rem;background:color-mix(in srgb,var(--pro-gold) 42%,var(--surface));color:var(--pro-ink);}
+.studio .astryx-button.pro-dock-button[data-variant="secondary"]:hover {background:var(--pro-gold);}
 .studio .pro-dock-button:focus-visible {outline-offset:-3px;}
 .pro-dock-title {display:inline-flex;align-items:center;gap:var(--space-2);color:inherit;}
-.pro-benefits {display:grid;gap:var(--space-3);padding-inline-start:var(--space-6);margin:0;}
-.pro-benefits li::marker {color:var(--accent);}
 .studio .pro-output {position:relative;min-width:0;}
 .studio .pro-ribbon {position:absolute;inset-block-start:0;inset-inline-end:var(--space-1);padding:.125rem .375rem;border:1px solid var(--pro-edge);border-radius:calc(var(--control-radius) / 3);background:var(--pro-gold);color:var(--pro-ink);font:700 .625rem/1 var(--font-body);letter-spacing:.02em;transform:translateY(-55%) rotate(25deg);pointer-events:none;}
 .status-message {display:block;color:var(--muted);font-size:12px;line-height:1.7;overflow-wrap:anywhere;margin-bottom:14px;}

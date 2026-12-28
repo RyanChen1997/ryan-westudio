@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -52,6 +53,7 @@ try {
     await lockNotice.waitFor({ state: 'hidden' });
   };
   await waitForEditability(false);
+  assert.equal(await page.locator('dialog.pro-promotion[open]').count(), 0);
   const initialView = await snapshot();
   assert.equal(initialView.layoutLocked, true);
   assert.equal(await body.getAttribute('aria-readonly'), 'true');
@@ -63,7 +65,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.equal(await page.getByLabel('文章标题', { exact: true }).isDisabled(), true);
-  for (const label of ['复制到公众号', '推送到草稿箱', '加粗', '保存项目', 'WeStudio Pro · 查看更多功能', getTemplate(TECH_TEMPLATE_ID).name]) assert.equal(await disabled(label), true, label);
+  for (const label of ['复制到公众号', '推送到草稿箱', '加粗', '保存项目', '升级到 WeStudio Pro', getTemplate(TECH_TEMPLATE_ID).name]) assert.equal(await disabled(label), true, label);
   await body.locator('p').first().click();
   await page.keyboard.insertText('锁定时不可写');
   assert.equal((await snapshot()).revision, initialView.revision);
@@ -82,6 +84,7 @@ try {
   assert.equal((await snapshot()).revision, lockedWrite.data.revision);
   assert.equal(await styledWhileLocked.evaluate(el => el.style.color), 'rgb(0, 95, 199)');
   await releaseLayoutLock(initialLockId);
+  await continueEditing(page);
   assert.equal((await snapshot()).revision, lockedWrite.data.revision);
   assert.equal(await page.getByLabel('文章标题', { exact: true }).isEnabled(), true);
   assert.equal(initialView.sourceValidation?.stage, 'initial-structuring');
@@ -141,6 +144,7 @@ try {
   assert.equal(await body.evaluate(el => getComputedStyle(el).paddingLeft), `${changedMargin + 1}px`);
   assert.equal((await request('operations', { expectedRevision: lockedAgain.revision + 1, operations: [{ type: 'undo' }] }, { lockId: laterLock.data.lockId })).status, 200);
   await releaseLayoutLock(laterLock.data.lockId);
+  assert.equal(await draftDialog.count(), 0, 'subsequent unlocks must not reopen the promotion');
   const styled = current.nodes.find(n => n.type === 'paragraph'); assert.ok(styled);
   const inlineFrom = styled.text.indexOf('GUI文字探针');
   current = await op({ type: 'style', nodeId: styled.id, style: { fontSize: 18, color: '#005fc7' } },
@@ -158,6 +162,7 @@ try {
   const saved = await snapshot();
   await request('save', { expectedRevision: saved.revision });
   await page.reload(); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   const restored = await snapshot(); assert.equal(restored.revision, saved.revision); assert.deepEqual(restored.doc, saved.doc); assert.equal(restored.markdown, saved.markdown);
   assert.equal(await page.locator('.tiptap').evaluate(el => getComputedStyle(el).paddingRight), `${changedMargin}px`);
   // Custom content NodeView edits and non-tail decoration insertion.
@@ -230,6 +235,7 @@ try {
   assert.deepEqual((await snapshot()).doc, current.doc);
   assert.equal(runtime.store.current.revision, current.revision);
   await page.reload(); await aiImage.waitFor(); await aiImage.evaluate(el => el.decode());
+  await continueEditing(page);
   assert.deepEqual((await snapshot()).doc, current.doc);
 
   const list = current.nodes.find(n => n.type === 'bulletList');
@@ -325,21 +331,18 @@ try {
   assert.equal(secondView.sameDecorationBytes, true);
   await fs.writeFile(path.join(evidence, `wysiwyg-${TECH_TEMPLATE_ID}.json`), JSON.stringify(secondView, null, 2));
   await page.screenshot({ path: path.join(evidence, 'desktop-editor.png') });
-  const purchaseURL = 'https://westudio.airyanchen.cc/';
-  const dialog = page.getByRole('dialog', { name: '升级到 Ryan-WeStudio-Pro' });
+  const purchaseURL = 'https://westudio.airyanchen.cc/account';
+  const dialog = page.getByRole('dialog', { name: '升级到 WeStudio Pro' });
   const cta = dialog.getByRole('link', { name: '前往官网购买 Pro' });
   const beforePromo = await snapshot();
   const initialExternal = externalRequests.length;
-  const promoTab = page.getByRole('button', { name: 'WeStudio Pro · 查看更多功能', exact: true });
+  const promoTab = page.getByRole('button', { name: '升级到 WeStudio Pro', exact: true });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const trigger = page.getByRole('button', { name: '推送到草稿箱', exact: true });
     await trigger.click(); await dialog.waitFor();
-    assert.deepEqual(await dialog.locator('li').allTextContents(), [
-      '复刻喜欢的排版：给一篇公众号文章的链接，把它的排版做成可复用的专属模板。',
-      '一键推送到草稿箱：确认后，将排好的文章送到公众号草稿箱。',
-      '更多风格的内置模板', '享受永久更新',
-    ]);
+    const pitch = await dialog.textContent();
+    for (const benefit of ['私人模板', '公众号草稿箱', '内置模板', '后续更新']) assert.ok(pitch.includes(benefit), benefit);
     assert.equal(await cta.getAttribute('href'), purchaseURL);
     assert.equal(await cta.getAttribute('target'), '_blank');
     await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });
@@ -398,6 +401,7 @@ try {
   await page.getByText(/已保存 · Markdown 已同步/).waitFor();
   const afterRetry = await snapshot();
   await page.reload(); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   assert.deepEqual((await snapshot()).doc, afterRetry.doc);
   // Restart at the same URL: disconnected toolbar rejects edits and a new hash token reconnects.
   const port = runtime.server.address().port;
@@ -412,6 +416,7 @@ try {
   auth.Authorization = `Bearer ${runtime.token}`;
   await page.goto(`${runtime.url}/#token=${runtime.token}`);
   await page.waitForFunction(() => location.hash === '' && document.querySelector('.tiptap')?.contentEditable === 'true');
+  await continueEditing(page);
   assert.deepEqual((await snapshot()).doc, afterRetry.doc);
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
@@ -422,6 +427,7 @@ try {
   await clipboardContext.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   clipboardPage.on('pageerror', error => errors.push(error.message));
   await clipboardPage.goto(`${runtime.url}/#token=${runtime.token}`);
+  await continueEditing(clipboardPage);
   await clipboardPage.locator('.tiptap').waitFor();
   for (const text of [/^准备$/, /^y$/]) {
     const emphasis = clipboardPage.locator('.tiptap strong').filter({ hasText: text });
@@ -435,6 +441,7 @@ try {
     await clipboardPage.getByText(`已保存 · Markdown 已同步 · r${nextRevision}`, { exact: true }).waitFor();
   }
   await clipboardPage.reload();
+  await continueEditing(clipboardPage);
   await clipboardPage.locator('.tiptap strong').filter({ hasText: /^准备：$/ }).waitFor();
   await clipboardPage.getByRole('button', { name: '复制到公众号', exact: true }).click();
   await clipboardPage.getByText(/已复制 r/).waitFor();

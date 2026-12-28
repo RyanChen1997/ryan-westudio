@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -18,6 +19,7 @@ try {
   await context.route('**/api/clipboard/images', route => route.fulfill({status:503}));
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${runtime.url}/#token=${runtime.token}`); await page.locator('.tiptap').waitFor();
+  await continueEditing(page);
   const req = async (route, body) => {
     const r = await fetch(`${runtime.url}/api/tools/${route}`, { method:body ? 'POST' : 'GET', headers:{Authorization:`Bearer ${runtime.token}`,'Content-Type':'application/json'},body: JSON.stringify(body) });
     assert.equal(r.status,200, await r.clone().text()); return r.json();
@@ -34,6 +36,7 @@ try {
   await subtitleField.evaluate(el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); });
   await page.keyboard.insertText('新');
   await page.getByText(/已保存 · Markdown 已同步/).waitFor(); await page.reload(); await mast.waitFor();
+  await continueEditing(page);
   assert.equal(await mast.locator('p').nth(1).textContent(),'副题新');
   const properties = el => [...el.querySelectorAll('section,img,p')].map(p => { const s = getComputedStyle(p), r = p.getBoundingClientRect(); return [p.textContent,s.color, p.querySelector('strong') && getComputedStyle(p.querySelector('strong')).color,s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight,s.textAlign,Math.round(r.width), Math.round(r.height)]; });
   snap = await req('snapshot');

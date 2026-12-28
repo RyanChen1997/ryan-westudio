@@ -94,10 +94,17 @@ export default function EditorFrame() {
   const [panel, setPanel] = useState('templates');
   const [templateCategory, setTemplateCategory] = useState(null);
   const [promotionOpen, setPromotionOpen] = useState(false);
+  const offeredOnOpen = useRef(false);
   const uploadRef = useRef(null), fontRef = useRef(null), uploadTarget = useRef(null), toolsRef = useRef(null);
   const uploadGenerations = useRef(new Map()), uploadEpoch = useRef(0), alive = useRef(true);
   const panelId = useId(), proLabelId = useId(), layoutNoticeId = useId();
   const ready = !!snapshot && !!api;
+  useLayoutEffect(() => {
+    // A page can start under an AI layout lock. Wait for the first editable frame.
+    if (!ready || layoutLocked || offeredOnOpen.current || !api.session.editor.isEditable) return;
+    offeredOnOpen.current = true;
+    setPromotionOpen(true);
+  }, [ready, api, layoutLocked]);
   useEffect(() => {
     if (ready) void api.editorOpened().catch(() => {});
   }, [ready, api]);
@@ -214,7 +221,11 @@ export default function EditorFrame() {
     } catch (error) { if (current()) setError(error.message); }
   }
   function changePanel(value) { setPanel(value); }
-  const shell = content => <><style>{appearanceCSS}</style><AppShell height="fill" variant="section"><Section padding={0} className="studio">{content}</Section></AppShell></>;
+  const shell = content => <>
+    <style>{appearanceCSS}</style>
+    <AppShell height="fill" variant="section"><Section padding={0} className="studio">{content}</Section></AppShell>
+    {ready && <ProPromotion open={promotionOpen && !layoutLocked} onOpenChange={setPromotionOpen} />}
+  </>;
   if (!ready) return shell(<Section className="editor-loading"><Heading level={1}>公众号文章编辑器</Heading><Text role="status">{status}</Text>{error && <Text role="alert">{error}</Text>}</Section>);
 
   const editor = api.session.editor;
@@ -333,7 +344,6 @@ export default function EditorFrame() {
         </Section>
       </Section>
     </Section>
-    <ProPromotion open={promotionOpen && !layoutLocked} onOpenChange={setPromotionOpen} />
     <BlockControls onShowPro={() => setPromotionOpen(true)} api={api} snapshot={snapshot} disabled={layoutLocked || night || !editor.isEditable} onError={setError} />
     <ArticleOutline api={api} snapshot={snapshot} night={night} />
     <input ref={uploadRef} className="editor-hidden" aria-label="上传图片" type="file" disabled={layoutLocked} accept="image/png,image/jpeg,image/webp,image/gif" onChange={upload} onCancel={() => { uploadTarget.current = null; }} />

@@ -1,3 +1,4 @@
+import { continueEditing } from './promotion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -36,6 +37,7 @@ try {
   const op = async (...operations) => request('operations', { expectedRevision: (await snapshot()).revision, operations });
   const button = name => page.getByRole('button', { name, exact: true });
   await page.goto(`${runtime.url}/#token=${runtime.token}`);
+  await continueEditing(page);
   await page.locator('.tiptap').waitFor();
   const initial = await snapshot();
   assert.equal(initial.sourceValidation.passed, true);
@@ -100,6 +102,7 @@ try {
   await page.locator(`.tiptap [data-node-id="${heading.id}"]`).getByText(/同页修改/).waitFor();
   await request('save', { expectedRevision: edited.revision });
   await page.reload();
+  await continueEditing(page);
   await page.locator('.tiptap [data-article-node="designPanel"]').first().waitFor();
   assert.deepEqual((await snapshot()).doc, edited.doc);
   await button('复制到公众号').click();
