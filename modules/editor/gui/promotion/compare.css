@@ -70,6 +70,7 @@
   border-color: color-mix(in srgb, var(--promo-accent) 12%, transparent);
   font-weight: 600;
 }
+.pro-compare td strong { font-size: 1.45em; line-height: 1; }
 .pro-compare tr:last-child td:last-child {
   border-radius: 0 0 var(--card-radius) var(--card-radius);
 }
@@ -78,7 +79,7 @@
 @media (max-width: 32rem) {
   .pro-compare table { font-size: clamp(.75rem, 3.5vw, .875rem); }
   .pro-compare :is(th, td) { padding-inline: .125rem; }
-  .pro-compare th:first-child { width: 24%; padding-left: 0; }
-  .pro-compare th:last-child { width: 43%; }
+  .pro-compare th:first-child { width: 25%; padding-left: 0; }
+  .pro-compare th:last-child { width: 44%; }
   .pro-compare tbody th svg { display: none; }
 }

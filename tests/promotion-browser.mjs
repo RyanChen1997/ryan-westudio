@@ -36,10 +36,14 @@ try {
     if (evidence) await page.screenshot({ animations: 'disabled', path: path.join(evidence, name + '.png') });
   };
   const dock = page.getByRole('button', { name: '升级到 WeStudio Pro', exact: true });
+  // Check the painted bar itself. The modal already hides background roles from assistive technology.
+  const dockButton = page.locator('.pro-dock-button');
   const draft = page.getByRole('button', { name: '推送到草稿箱', exact: true });
   const table = dialog.getByRole('table', { name: '开源版与 Pro 版功能对比' });
   await page.goto(`${runtime.url}/#token=${runtime.token}`);
   await table.waitFor();
+  assert.deepEqual(await table.locator('tbody tr').first().locator('td').allTextContents(), ['23 套', '55 套']);
+  assert.equal(await dockButton.isVisible(), false);
   assert.ok(await dialog.evaluate(el => el.matches(':modal')));
   assert.equal(await buy.getAttribute('href'), 'https://westudio.airyanchen.cc/account');
   assert.equal(await buy.getAttribute('rel'), 'noopener noreferrer');
@@ -57,13 +61,16 @@ try {
   await close.click();
   assert.equal(await page.locator('[data-minimizing]').count(), 0);
   await dialog.waitFor({ state: 'hidden' });
+  await dock.waitFor();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     await viewport(width, height);
     await page.reload();
     await table.waitFor();
     for (const [index, entry] of [dock, draft, dock].entries()) {
+      assert.equal(await dockButton.isVisible(), false, 'the open dialog replaces the bar');
       await close.click();
+      assert.equal(await dockButton.isVisible(), false, 'the bar stays hidden while the dialog shrinks');
       // Sample the actual motion just before the modal closes.
       const landing = await dialog.evaluate(el => {
         const animation = el.getAnimations().find(a => a.effect.getKeyframes().some(k => k.clipPath));
@@ -76,6 +83,7 @@ try {
         return result;
       });
       await dialog.waitFor({ state: 'hidden' });
+      await dock.waitFor();
       const bar = await dock.boundingBox();
       assert.ok(bar.y > height * .8 && bar.y + bar.height <= height, 'dock stays near the bottom');
       assert.ok(Math.abs(landing.x - bar.x - bar.width / 2) < 2 && Math.abs(landing.y - bar.y - bar.height / 2) < 2
@@ -89,6 +97,7 @@ try {
       await table.waitFor();
     }
     await continueEditing(page);
+    await dock.waitFor();
     assert.equal(runtime.store.current.revision, 0);
   }
   assert.deepEqual(errors, []);

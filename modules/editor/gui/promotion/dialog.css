@@ -12,8 +12,7 @@ dialog.pro-promotion::backdrop {
 dialog.pro-promotion[data-minimizing] {
   pointer-events: none;
   background: var(--promo-accent);
-  opacity: 0;
-  transition: background-color 285ms ease-in, opacity 90ms 290ms;
+  transition: background-color 285ms ease-in;
 }
 dialog.pro-promotion[data-minimizing]::backdrop {
   opacity: 0;

@@ -154,6 +154,8 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .studio .output-action[data-variant="primary"] {border-color:var(--accent-hover);}
 .studio .output-action[data-variant="secondary"] {border-color:var(--selected-border);}
 .pro-dock {flex:none;align-self:center;width:min(20rem,90%);margin-top:var(--space-2);border-radius:var(--card-radius);}
+/* Keep the landing rectangle measurable until the dialog finishes shrinking. */
+body:has(dialog.pro-promotion[open]) .pro-dock {visibility:hidden;}
 .studio .astryx-button.pro-dock-button[data-variant="primary"] {height:2.75rem;border:0;border-radius:inherit;background:var(--accent-hover);box-shadow:0 4px 14px #5031a82b;font-size:.875rem;gap:var(--space-3);}
 .studio .astryx-button.pro-dock-button[data-variant="primary"]:hover:not([aria-disabled="true"]):not(:disabled) {background:var(--accent);}
 .pro-dock-button .lucide-crown {color:var(--pro-gold);}
