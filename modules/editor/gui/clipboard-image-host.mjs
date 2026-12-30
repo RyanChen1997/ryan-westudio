@@ -3,7 +3,8 @@ import { liveImage } from '../render/paiban-design.mjs';
 
 // Fetch bytes into the browser only for images that cannot use a fresh link.
 async function inlineImage(ref, signal) {
-  const response = await fetch(liveImage(ref), { signal });
+  const url = liveImage(ref);
+  const response = await fetch(ref.startsWith('asset:') ? url + '?clipboard=1' : url, { signal });
   if (!response.ok) throw new Error('无法读取本地图片，请检查图片后重试');
   const blob = await response.blob();
   return new Promise((resolve, reject) => {

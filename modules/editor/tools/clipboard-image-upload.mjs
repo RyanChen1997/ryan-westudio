@@ -6,32 +6,54 @@ const blobImageHost = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
 const uploadFileLimit = 4_400_000;
 export const clipboardImageLimit = 12 * 1024 * 1024;
 
-async function prepareUpload(png) {
-  if (png.length <= uploadFileLimit) return { bytes: png, mime: 'image/png', filename: 'image.png' };
+const imageFile = (bytes, ext) => ({
+  bytes, mime: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, filename: 'image.' + ext,
+});
 
-  const image = sharp(png, { limitInputPixels: 40_000_000 });
-  const lossless = await image.clone().png({ compressionLevel: 9 }).toBuffer();
-  if (lossless.length <= uploadFileLimit) return { bytes: lossless, mime: 'image/png', filename: 'image.png' };
+// Keep project bytes unchanged. Require a 20% saving unless the PNG exceeds the host limit.
+// Small icons, transparent artwork and GIF frames must survive copy intact.
+export async function prepareClipboardImage(input, gif = false, photo = true) {
+  if (gif) return imageFile(input, 'gif');
+  const original = imageFile(input, 'png');
+  if (!photo || input.length < 32 * 1024) return original;
+  try {
+    const image = sharp(input, { limitInputPixels: 40_000_000 });
+    const { hasAlpha } = await image.metadata();
+    if (hasAlpha && !(await image.stats()).isOpaque) return original;
+    const jpeg = await image.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    if (jpeg.length < input.length && (jpeg.length <= input.length * 0.8 || input.length > clipboardImageLimit)) {
+      return imageFile(jpeg, 'jpg');
+    }
+  } catch {
+    // Optimizing a verified project image is optional. Keep the original on encoder failure.
+  }
+  return original;
+}
 
-  const { hasAlpha } = await image.metadata();
-  if (hasAlpha) {
+// The backup host has a smaller limit. If needed, encode from the original, never from JPEG.
+async function prepareBackup(file, input) {
+  if (file.bytes.length <= uploadFileLimit) return file;
+  if (file.mime === 'image/gif') throw new Error('动图超出图床限制');
+  const image = sharp(input, { limitInputPixels: 40_000_000 });
+  if (file.mime === 'image/png') {
+    const lossless = await image.clone().png({ compressionLevel: 9 }).toBuffer();
+    if (lossless.length <= uploadFileLimit) return imageFile(lossless, 'png');
     for (const colours of [256, 128]) {
       const bytes = await image.clone().png({ palette: true, colours }).toBuffer();
-      if (bytes.length <= uploadFileLimit) return { bytes, mime: 'image/png', filename: 'image.png' };
+      if (bytes.length <= uploadFileLimit) return imageFile(bytes, 'png');
     }
   } else {
-    for (const quality of [94, 88, 80]) {
-      const bytes = await image.clone().jpeg({ quality, chromaSubsampling: quality === 94 ? '4:4:4' : '4:2:0' }).toBuffer();
-      if (bytes.length <= uploadFileLimit) return { bytes, mime: 'image/jpeg', filename: 'image.jpg' };
+    for (const quality of [75, 65]) {
+      const bytes = await image.clone().jpeg({ quality, mozjpeg: true }).toBuffer();
+      if (bytes.length <= uploadFileLimit) return imageFile(bytes, 'jpg');
     }
   }
   throw new Error('图片压缩后仍超出 ImgDrop 上传限制');
 }
 
-async function uploadPrimary(input, signal, gif) {
-  const type = gif ? 'image/gif' : 'image/png';
+async function uploadPrimary({ bytes, mime, filename }, signal) {
   const form = new FormData();
-  form.append('file', new Blob([input], { type }), gif ? 'image.gif' : 'image.png');
+  form.append('file', new Blob([bytes], { type: mime }), filename);
   const response = await fetch(primaryOrigin + '/api/img/upload', {
     method: 'POST', body: form, redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -39,24 +61,21 @@ async function uploadPrimary(input, signal, gif) {
   if (!response.ok) throw new Error('自建图床 HTTP ' + response.status);
   const data = await response.json();
   const url = new URL(data.url);
-  const match = /^\/i\/ws-(\d{13})-[a-f0-9]{32}\.(png|gif)$/.exec(url.pathname);
+  const match = /^\/i\/ws-(\d{13})-[a-f0-9]{32}\.(png|jpg|gif)$/.exec(url.pathname);
   const expiresAt = Date.parse(data.expiresAt);
   const now = Date.now();
   // Accept both host versions during rollout, with 10 seconds of clock skew.
   const ttl = data.ttlSeconds;
-  if (data.url !== primaryOrigin + url.pathname || !match || match[2] !== (gif ? 'gif' : 'png') ||
-      data.mime !== type || data.bytes !== input.length || (ttl !== 240 && ttl !== 120) ||
+  if (data.url !== primaryOrigin + url.pathname || !match || filename !== 'image.' + match[2] ||
+      data.mime !== mime || data.bytes !== bytes.length || (ttl !== 240 && ttl !== 120) ||
       expiresAt !== Number(match[1]) || expiresAt < now + 30_000 || expiresAt > now + ttl * 1000 + 10_000) {
     throw new Error('自建图床返回的链接或有效期不正确');
   }
   return { url: data.url, expiresAt, provider: 'primary' };
 }
 
-// Only the legacy provider needs size conversion and an explicit 1-day expiry.
-async function uploadImgDrop(input, signal, gif) {
-  if (gif && input.length > uploadFileLimit) throw new Error('动图超出图床限制');
-  const { bytes, mime: uploadType, filename } = gif
-    ? { bytes: input, mime: 'image/gif', filename: 'image.gif' } : await prepareUpload(input);
+async function uploadImgDrop({ bytes, mime: uploadType, filename }, signal) {
+  const gif = uploadType === 'image/gif';
   signal.throwIfAborted();
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: uploadType }), filename);
@@ -81,14 +100,21 @@ async function uploadImgDrop(input, signal, gif) {
   return { url: url.href, expiresAt, provider: 'imgdrop' };
 }
 
-export async function uploadClipboardImage(input, signal, gif = false) {
+export async function uploadClipboardImage(input, signal, gif = false, { photo = true, verify = () => {} } = {}) {
   signal.throwIfAborted();
-  if (input.length > clipboardImageLimit) throw new Error('单张图片超过 12 MiB');
+  const file = await prepareClipboardImage(input, gif, photo);
+  if (file.bytes.length > clipboardImageLimit) throw new Error('单张图片超过 12 MiB');
+  signal.throwIfAborted();
+  verify();
   try {
-    return await uploadPrimary(input, signal, gif);
+    return await uploadPrimary(file, signal);
   } catch {
-    // Cancellation must not cause a second provider to receive the image.
+    // Cancellation or an edit must not cause another provider to receive the image.
     signal.throwIfAborted();
-    return uploadImgDrop(input, signal, gif);
+    verify();
+    const backup = await prepareBackup(file, input);
+    signal.throwIfAborted();
+    verify();
+    return uploadImgDrop(backup, signal);
   }
 }

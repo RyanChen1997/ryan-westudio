@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ProjectStore } from '../core/store.mjs';
 import { exportArticle, prepareClipboard, butterflyPNG } from '../export/index.mjs';
 import { readDesignAsset } from '../../templates/assets.mjs';
-import { uploadClipboardImage } from './clipboard-image-upload.mjs';
+import { prepareClipboardImage, uploadClipboardImage } from './clipboard-image-upload.mjs';
 const dist = fileURLToPath(new URL('../../../dist/', import.meta.url));
 export async function createEditorServer({ project, port = 4318, telemetry = null, startLayoutLocked = false, layoutLockMs = 5 * 60_000, ...input }) {
   const store = new ProjectStore(project);
@@ -115,7 +115,14 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
     beginUnlockedAction();
     res.json(await store.addAsset(req.body));
   });
-  app.get('/assets/:id', async (req, res) => { res.type('image/png').send(await store.readAsset(req.params.id)); });
+  app.get('/assets/:id', async (req, res) => {
+    const bytes = await store.readAsset(req.params.id);
+    if (req.query.clipboard === '1') {
+      const file = await prepareClipboardImage(bytes);
+      return res.type(file.mime).send(file.bytes);
+    }
+    res.type('image/png').send(bytes);
+  });
   app.post('/api/export', requireLease, express.json(), async (req, res) => {
     const verifyUnlocked = beginUnlockedAction();
     if (req.body.expectedRevision !== store.current.revision) return res.status(409).json({ error: '导出版本冲突' });
@@ -156,7 +163,9 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
       const bytes = await read();
       verify();
       controller.signal.throwIfAborted();
-      const image = await uploadClipboardImage(bytes, controller.signal);
+      const image = await uploadClipboardImage(bytes, controller.signal, false, {
+        photo: Object.hasOwn(store.assets, req.body.id), verify,
+      });
       verify();
       res.json(image);
     } finally { res.off('close', cancel); }
