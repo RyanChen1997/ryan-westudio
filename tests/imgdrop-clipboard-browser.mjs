@@ -13,7 +13,7 @@ import { createEditorServer } from '../modules/editor/tools/server.mjs';
 const dir = await fs.mkdtemp(path.join(os.tmpdir(),'westudio-host-copy-test-'));
 const fixture = path.join(dir,'input');
 await fs.mkdir(fixture);
-await sharp({create:{width:480,height:320,channels:3,background:'#d2dadf'}})
+await sharp({create:{width:480,height:320,channels:4,background:'#d2dadf80'}})
   .png().toFile(path.join(fixture,'image-0.png'));
 await sharp(randomBytes(480*320*3),{raw:{width:480,height:320,channels:3}})
   .png().toFile(path.join(fixture,'image-1.png'));

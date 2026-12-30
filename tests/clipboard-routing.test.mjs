@@ -5,10 +5,11 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { parseMarkdown } from '../modules/editor/core/markdown.mjs';
 import { prepareClipboard, exportArticle } from '../modules/editor/export/index.mjs';
-import { prepareClipboardImage, uploadClipboardImage, clipboardImageLimit } from '../modules/editor/tools/clipboard-image-upload.mjs';
+import { prepareTransferImage } from '../modules/editor/export/transfer-image.mjs';
+import { uploadClipboardImage, clipboardImageLimit } from '../modules/editor/tools/clipboard-image-upload.mjs';
 import { hostClipboardImages } from '../modules/editor/gui/clipboard-image-host.mjs';
 
-const png = await readFile(new URL('../fixtures/article-sample.png',import.meta.url));
+const png = await sharp(await readFile(new URL('../fixtures/article-sample.png',import.meta.url))).ensureAlpha(0.5).png().toBuffer();
 const primary = 'https://img-upload.qisimiaoxiang.site/api/img/upload';
 const secondary = 'https://imgdrop.dev/api/img/upload';
 const backupURL = 'https://test.public.blob.vercel-storage.com/i/sample.png';
@@ -27,9 +28,9 @@ test('opaque clipboard copies use a smaller full-size JPEG with matching bytes o
   const raw = {width:480,height:320,channels:3};
   const photo = await sharp(randomBytes(raw.width*raw.height*3),{raw}).png().toBuffer();
   const saved = Buffer.from(photo);
-  const encoded = await prepareClipboardImage(photo);
+  const encoded = await prepareTransferImage(photo);
   assert.equal(encoded.mime,'image/jpeg');
-  assert.equal(encoded.filename,'image.jpg');
+  assert.equal('image.'+encoded.ext,'image.jpg');
   assert.ok(encoded.bytes.length < photo.length * 0.5);
   const {format,width,height} = await sharp(encoded.bytes).metadata();
   assert.deepEqual([format,width,height],['jpeg',raw.width,raw.height]);
@@ -47,30 +48,36 @@ test('opaque clipboard copies use a smaller full-size JPEG with matching bytes o
   assert.deepEqual(sent.map(item=>item.url),[primary,primary,secondary]);
   for (const item of sent) {
     assert.equal(item.mime,encoded.mime);
-    assert.equal(item.name,encoded.filename);
+    assert.equal(item.name,'image.'+encoded.ext);
     assert.deepEqual(item.bytes,encoded.bytes);
   }
   assert.deepEqual(photo,saved);
 });
-test('clipboard keeps transparency, small graphics, GIF and template art intact', async () => {
+test('all opaque images use JPEG even when larger, transparent pixels and GIF stay intact', async () => {
   const raw = {width:240,height:200,channels:3};
   const image = sharp(randomBytes(raw.width*raw.height*3),{raw});
   const opaque = await image.clone().ensureAlpha().png().toBuffer();
   const transparent = await image.clone().ensureAlpha(0.65).png().toBuffer();
-  assert.equal((await prepareClipboardImage(opaque)).mime,'image/jpeg');
-  assert.deepEqual((await prepareClipboardImage(transparent)).bytes,transparent);
-  assert.deepEqual((await prepareClipboardImage(opaque,false,false)).bytes,opaque);
-  assert.deepEqual((await prepareClipboardImage(png)).bytes,png);
+  assert.equal((await prepareTransferImage(opaque)).mime,'image/jpeg');
+  assert.deepEqual((await prepareTransferImage(transparent)).bytes,transparent);
+  const tiny = await sharp({create:{width:1,height:1,channels:3,background:'blue'}}).png().toBuffer();
+  const encoded = await prepareTransferImage(tiny);
+  assert.equal(encoded.mime,'image/jpeg');
+  assert.ok(encoded.bytes.length > tiny.length);
+  assert.deepEqual((await prepareTransferImage(png)).bytes,png);
   const gif = await image.clone().gif().toBuffer();
-  assert.deepEqual(await prepareClipboardImage(gif,true),{bytes:gif,mime:'image/gif',filename:'image.gif'});
+  assert.deepEqual(await prepareTransferImage(gif),{bytes:gif,mime:'image/gif',ext:'gif'});
 });
 test('a stale revision during encoding stops upload before either provider', async t => {
   const fn=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')});
-  await assert.rejects(uploadClipboardImage(png,signal,false,{verify(){throw Error('stale');}}),/stale/);
+  await assert.rejects(uploadClipboardImage(png,signal,()=>{throw Error('stale');}),/stale/);
   assert.equal(fn.mock.callCount(),0);
 });
-test('small PNG, unencodable input and GIF retain the original upload limits', async t => {
-  for (const [data,isGif] of [[png,false],[Buffer.alloc(clipboardImageLimit),false],[Buffer.from('GIF89a'),true]]) {
+test('transparent PNG and GIF bytes survive upload and the host size limit still applies', async t => {
+  const gif = await sharp(png).gif().toBuffer();
+  const atLimit = Buffer.alloc(clipboardImageLimit);
+  gif.copy(atLimit);
+  for (const [data,isGif] of [[png,false],[atLimit,true],[gif,true]]) {
     const fn=t.mock.method(globalThis,'fetch',async (address,opt)=>{
       assert.equal(address,primary);
       assert.equal(opt.redirect,'error');
@@ -79,14 +86,14 @@ test('small PNG, unencodable input and GIF retain the original upload limits', a
       assert.deepEqual(Buffer.from(await file.arrayBuffer()),data);
       return Response.json(link(data.length,isGif?'gif':'png'),{status:201});
     });
-    const result=await uploadClipboardImage(data,signal,isGif);
+    const result=await uploadClipboardImage(data,signal);
     assert.equal(result.provider,'primary');
     assert.equal(fn.mock.callCount(),1);
     fn.mock.restore();
   }
   assert.equal(clipboardImageLimit,12*1024*1024);
   const fn=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')});
-  await assert.rejects(uploadClipboardImage(Buffer.alloc(clipboardImageLimit+1),signal),/12 MiB/);
+  await assert.rejects(uploadClipboardImage(Buffer.concat([atLimit,Buffer.alloc(1)]),signal),/12 MiB/);
   assert.equal(fn.mock.callCount(),0);
 });
 test('a two-minute response is still accepted while the image host rolls out', async t => {

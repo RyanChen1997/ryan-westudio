@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import { prepareTransferImage } from '../export/transfer-image.mjs';
 
 const primaryOrigin = 'https://img-upload.qisimiaoxiang.site';
 const endpoint = 'https://imgdrop.dev/api/img/upload';
@@ -6,54 +6,9 @@ const blobImageHost = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
 const uploadFileLimit = 4_400_000;
 export const clipboardImageLimit = 12 * 1024 * 1024;
 
-const imageFile = (bytes, ext) => ({
-  bytes, mime: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, filename: 'image.' + ext,
-});
-
-// Keep project bytes unchanged. Require a 20% saving unless the PNG exceeds the host limit.
-// Small icons, transparent artwork and GIF frames must survive copy intact.
-export async function prepareClipboardImage(input, gif = false, photo = true) {
-  if (gif) return imageFile(input, 'gif');
-  const original = imageFile(input, 'png');
-  if (!photo || input.length < 32 * 1024) return original;
-  try {
-    const image = sharp(input, { limitInputPixels: 40_000_000 });
-    const { hasAlpha } = await image.metadata();
-    if (hasAlpha && !(await image.stats()).isOpaque) return original;
-    const jpeg = await image.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
-    if (jpeg.length < input.length && (jpeg.length <= input.length * 0.8 || input.length > clipboardImageLimit)) {
-      return imageFile(jpeg, 'jpg');
-    }
-  } catch {
-    // Optimizing a verified project image is optional. Keep the original on encoder failure.
-  }
-  return original;
-}
-
-// The backup host has a smaller limit. If needed, encode from the original, never from JPEG.
-async function prepareBackup(file, input) {
-  if (file.bytes.length <= uploadFileLimit) return file;
-  if (file.mime === 'image/gif') throw new Error('动图超出图床限制');
-  const image = sharp(input, { limitInputPixels: 40_000_000 });
-  if (file.mime === 'image/png') {
-    const lossless = await image.clone().png({ compressionLevel: 9 }).toBuffer();
-    if (lossless.length <= uploadFileLimit) return imageFile(lossless, 'png');
-    for (const colours of [256, 128]) {
-      const bytes = await image.clone().png({ palette: true, colours }).toBuffer();
-      if (bytes.length <= uploadFileLimit) return imageFile(bytes, 'png');
-    }
-  } else {
-    for (const quality of [75, 65]) {
-      const bytes = await image.clone().jpeg({ quality, mozjpeg: true }).toBuffer();
-      if (bytes.length <= uploadFileLimit) return imageFile(bytes, 'jpg');
-    }
-  }
-  throw new Error('图片压缩后仍超出 ImgDrop 上传限制');
-}
-
-async function uploadPrimary({ bytes, mime, filename }, signal) {
+async function uploadPrimary({ bytes, mime, ext }, signal) {
   const form = new FormData();
-  form.append('file', new Blob([bytes], { type: mime }), filename);
+  form.append('file', new Blob([bytes], { type: mime }), `image.${ext}`);
   const response = await fetch(primaryOrigin + '/api/img/upload', {
     method: 'POST', body: form, redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -66,7 +21,7 @@ async function uploadPrimary({ bytes, mime, filename }, signal) {
   const now = Date.now();
   // Accept both host versions during rollout, with 10 seconds of clock skew.
   const ttl = data.ttlSeconds;
-  if (data.url !== primaryOrigin + url.pathname || !match || filename !== 'image.' + match[2] ||
+  if (data.url !== primaryOrigin + url.pathname || !match || match[2] !== ext ||
       data.mime !== mime || data.bytes !== bytes.length || (ttl !== 240 && ttl !== 120) ||
       expiresAt !== Number(match[1]) || expiresAt < now + 30_000 || expiresAt > now + ttl * 1000 + 10_000) {
     throw new Error('自建图床返回的链接或有效期不正确');
@@ -74,11 +29,11 @@ async function uploadPrimary({ bytes, mime, filename }, signal) {
   return { url: data.url, expiresAt, provider: 'primary' };
 }
 
-async function uploadImgDrop({ bytes, mime: uploadType, filename }, signal) {
+async function uploadImgDrop({ bytes, mime: uploadType, ext }, signal) {
   const gif = uploadType === 'image/gif';
   signal.throwIfAborted();
   const form = new FormData();
-  form.append('file', new Blob([bytes], { type: uploadType }), filename);
+  form.append('file', new Blob([bytes], { type: uploadType }), `image.${ext}`);
   form.append('expiry', '1d');
   const response = await fetch(endpoint, {
     method: 'POST', body: form, redirect: 'error',
@@ -100,9 +55,9 @@ async function uploadImgDrop({ bytes, mime: uploadType, filename }, signal) {
   return { url: url.href, expiresAt, provider: 'imgdrop' };
 }
 
-export async function uploadClipboardImage(input, signal, gif = false, { photo = true, verify = () => {} } = {}) {
+export async function uploadClipboardImage(input, signal, verify = () => {}) {
   signal.throwIfAborted();
-  const file = await prepareClipboardImage(input, gif, photo);
+  const file = await prepareTransferImage(input, clipboardImageLimit);
   if (file.bytes.length > clipboardImageLimit) throw new Error('单张图片超过 12 MiB');
   signal.throwIfAborted();
   verify();
@@ -112,7 +67,8 @@ export async function uploadClipboardImage(input, signal, gif = false, { photo =
     // Cancellation or an edit must not cause another provider to receive the image.
     signal.throwIfAborted();
     verify();
-    const backup = await prepareBackup(file, input);
+    const backup = file.bytes.length <= uploadFileLimit ? file : await prepareTransferImage(input, uploadFileLimit);
+    if (backup.bytes.length > uploadFileLimit) throw new Error('图片压缩后仍超出 ImgDrop 上传限制');
     signal.throwIfAborted();
     verify();
     return uploadImgDrop(backup, signal);
