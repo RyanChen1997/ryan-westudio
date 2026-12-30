@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { JSDOM } from 'jsdom';
+import { parseMarkdown } from '../modules/editor/core/markdown.mjs';
+import { prepareClipboard, exportArticle } from '../modules/editor/export/index.mjs';
 import { uploadClipboardImage, clipboardImageLimit } from '../modules/editor/tools/clipboard-image-upload.mjs';
 import { hostClipboardImages } from '../modules/editor/gui/clipboard-image-host.mjs';
 
@@ -69,24 +70,54 @@ test('cancelled copy does not expose the file to the secondary',async t=>{
   await assert.rejects(uploadClipboardImage(png,controller.signal),{name:'AbortError'});
   assert.equal(fn.mock.callCount(),1);
 });
-test('six CSS images and one body picture are deduplicated per click, never across clicks', async t=>{
-  const dom=new JSDOM('');
-  globalThis.document=dom.window.document;
-  t.after(()=>{dom.window.close();delete globalThis.document});
-  const u=i=>'data:image/png;base64,'+Buffer.from([i]).toString('base64');
-  const html=Array.from({length:6},(_,i)=>'<section style="background-image:url('+u(i)+')"></section>').join('')+
-    '<img src="'+u(6)+'" data-src="'+u(6)+'"><p>正文</p>';
-  const input={html,text:'正文'};
-  let n=0;
-  const send=async()=>({provider:'primary',url:'https://img-upload.qisimiaoxiang.site/'+(++n)+'.png',expiresAt:Date.now()+120000});
-  const copy=upload=>hostClipboardImages(input,{signal,verify(){},onProgress(){},upload});
-  const first=await copy(send),second=await copy(send);
-  assert.equal(n,14);
+test('copy uploads only used files once per click and renders fresh links in CSS and images', async () => {
+  const doc = parseMarkdown(':::masthead\n题头\n:::\n\n# 标题\n\n正文\n\n## 第二章\n\n![图](asset:a "图注")\n\n![重复](asset:a)', 'blue-swatches');
+  const snapshot = { doc, revision: 4 };
+  const store = { readAsset: async () => png, writeExport: async () => {} };
+  const { output, readers } = await prepareClipboard(snapshot, store);
+  assert.equal(readers.size, 8);
+  assert.equal(output.images.length, 8);
+  assert.ok(!JSON.stringify(output).includes('base64'));
+  assert.deepEqual(await readers.get('a')(), png);
+  const exported = await exportArticle(snapshot, store);
+  assert.equal(output.text, exported.text);
+  assert.match(output.text, /图注/);
+  let n = 0;
+  const send = async () => ({provider:'primary',url:primary + '/' + (++n) + '.png',expiresAt:Date.now()+120000});
+  const copy = (upload, inline) => hostClipboardImages({ ...output, doc }, {signal, verify(){}, onProgress(){}, upload, inline});
+  const first = await copy(send), second = await copy(send);
+  assert.equal(n,16);
   assert.notEqual(first.html,second.html);
-  assert.equal(first.text,'正文');
+  assert.equal(first.text,exported.text);
   assert.equal(first.html.includes('data:image'),false);
-  assert.equal(first.html.split('url(https://img-upload.qisimiaoxiang.site/').length,7);
-  const result=await copy(async()=>({...await send(),expiresAt:Date.now()+5000}));
-  assert.equal(result.html,html);
-  assert.deepEqual(result.imagesHosted,{total:7,backup:0,inline:7});
+  assert.equal(first.html.split('url(' + primary).length,7);
+  const inline = async ref => {
+    const id = output.images.find(image => image.ref === ref).id;
+    return 'data:image/png;base64,' + (await readers.get(id)()).toString('base64');
+  };
+  const result = await copy(async()=>({...await send(),expiresAt:Date.now()+5000}), inline);
+  assert.equal(result.html,exported.html);
+  assert.deepEqual(result.imagesHosted,{total:8,backup:0,inline:8});
+});
+
+test('many large pictures never enter the copy response or the plaintext parser', async () => {
+  const doc = parseMarkdown('开头\n\n' + Array.from({length:61}, (_,i) => '![图](asset:' + i + ')').join('\n\n') + '\n\n结尾', 'ink-chapter');
+  const { output, readers } = await prepareClipboard({ doc, revision:1 }, {
+    readAsset() { assert.fail('image bytes are only needed when uploading'); },
+    writeExport() { assert.fail('copy must not write export.json'); },
+  });
+  assert.equal(readers.size,61);
+  assert.ok(JSON.stringify(output).length < 5000);
+  let uploads = 0;
+  const result = await hostClipboardImages({ ...output, doc }, {
+    signal, verify(){}, onProgress(){},
+    async upload(id) {
+      uploads++;
+      return {provider:'primary',url:primary+'/'+id+'.png',expiresAt:Date.now()+120000};
+    },
+  });
+  assert.equal(uploads,61);
+  assert.equal(result.imagesHosted.inline,0);
+  assert.match(result.text,/开头\s+结尾/);
+  assert.equal(result.html.match(/<img /g).length,61);
 });

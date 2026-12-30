@@ -6,9 +6,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProjectStore } from '../core/store.mjs';
-import { exportArticle, butterflyPNG } from '../export/index.mjs';
+import { exportArticle, prepareClipboard, butterflyPNG } from '../export/index.mjs';
 import { readDesignAsset } from '../../templates/assets.mjs';
-import { clipboardImageLimit, pngSignature, uploadClipboardImage } from './clipboard-image-upload.mjs';
+import { uploadClipboardImage } from './clipboard-image-upload.mjs';
 const dist = fileURLToPath(new URL('../../../dist/', import.meta.url));
 export async function createEditorServer({ project, port = 4318, telemetry = null, startLayoutLocked = false, layoutLockMs = 5 * 60_000, ...input }) {
   const store = new ProjectStore(project);
@@ -123,20 +123,41 @@ export async function createEditorServer({ project, port = 4318, telemetry = nul
     verifyUnlocked();
     res.json(output);
   });
-  app.post('/api/clipboard/images', requireLease, express.raw({ type: 'image/png', limit: clipboardImageLimit }), async (req, res) => {
-    const verifyUnlocked = beginUnlockedAction();
-    const revision = req.get('x-article-revision');
-    if (revision !== String(store.current.revision)) return res.status(409).json({ error: '复制期间文章已变化' });
-    if (!Buffer.isBuffer(req.body) || !req.body.subarray(0, pngSignature.length).equals(pngSignature)) {
-      return res.status(415).json({ error: '图床上传只支持 PNG 图片' });
-    }
+  // A copy can only upload files actually rendered by this saved revision.
+  // Hold readers, never the image buffers, HTML or links from an earlier click.
+  let clipboard;
+  app.post('/api/clipboard', requireLease, express.json(), async (req, res) => {
+    const checkLock = beginUnlockedAction();
+    const { revision } = store.current;
+    const owner = lease;
+    if (req.body?.expectedRevision !== revision) return res.status(409).json({ error: '复制期间文章已变化' });
+    const { readers, output } = await prepareClipboard(store.current, store);
+    checkLock();
+    if (owner !== lease || revision !== store.current.revision) return res.status(409).json({ error: '复制期间文章已变化' });
+    clipboard = { readers, owner, revision, checkLock };
+    res.json(output);
+  });
+  app.post('/api/clipboard/images', requireLease, express.json({ limit: '1kb' }), async (req, res) => {
+    const current = clipboard;
+    const verify = () => {
+      if (!current || current !== clipboard || current.owner !== lease || current.revision !== store.current.revision ||
+          req.get('x-article-revision') !== String(current.revision)) {
+        throw Object.assign(new Error('复制期间文章已变化'), { status: 409 });
+      }
+      current.checkLock();
+    };
+    verify();
+    const read = current.readers.get(req.body?.id);
+    if (!read) return res.status(404).json({ error: '图片不在当前正文中' });
     const controller = new AbortController();
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
-      const image = await uploadClipboardImage(req.body, controller.signal);
-      verifyUnlocked();
-      if (revision !== String(store.current.revision)) return res.status(409).json({ error: '复制期间文章已变化' });
+      const bytes = await read();
+      verify();
+      controller.signal.throwIfAborted();
+      const image = await uploadClipboardImage(bytes, controller.signal);
+      verify();
       res.json(image);
     } finally { res.off('close', cancel); }
   });

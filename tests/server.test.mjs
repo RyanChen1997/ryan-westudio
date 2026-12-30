@@ -92,9 +92,11 @@ test('layout lock: authenticated owner, output rejection, expiry and no saved lo
   assert.deepEqual(await lockedEvent, { method: 'layoutLock', locked: true });
   assert.equal((await lockRequest('POST')).status, 423);
   const headers = { ...cookie, 'X-Editor-Lease': lease, 'Content-Type': 'application/json' };
-  const rejected = await fetch(`${runtime.url}/api/export`, { method: 'POST', headers, body: '{"expectedRevision":0}' });
-  assert.equal(rejected.status, 423);
-  assert.equal((await rejected.json()).code, 'AI_LAYOUT_LOCKED');
+  for (const route of ['/api/export', '/api/clipboard']) {
+    const rejected = await fetch(runtime.url + route, { method: 'POST', headers, body: '{"expectedRevision":0}' });
+    assert.equal(rejected.status, 423);
+    assert.equal((await rejected.json()).code, 'AI_LAYOUT_LOCKED');
+  }
   assert.equal((await lockRequest('DELETE', 'another-task')).status, 409);
   const expiredEvent = nextMessage();
   const renew = await lockRequest('PUT', lockId);

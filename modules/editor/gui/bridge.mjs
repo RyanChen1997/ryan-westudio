@@ -64,19 +64,26 @@ export async function connectEditor({ onReady, onState, onStatus, onLayoutLock }
       if (disposed || ws.readyState !== WebSocket.OPEN) throw new SessionError('编辑会话已断开，请重新打开后复制', 409);
       if (session.revision !== revision) throw new SessionError('复制期间文章已变化，请重新复制', 409);
     };
-    const output = await exportCurrent(revision);
+    await flush(revision);
     verify();
-    const upload = async (image, signal) => {
+    const doc = session.snapshot().doc;
+    const output = await request('/api/clipboard', { expectedRevision: revision });
+    verify();
+    if (output.revision !== revision) throw new SessionError('复制期间文章已变化', 409);
+    const upload = async (id, signal) => {
       verify();
       const response = await fetch('/api/clipboard/images', {
-        method: 'POST', body: image, signal,
-        headers: { 'Content-Type': image.type, 'X-Editor-Lease': lease, 'X-Article-Revision': String(revision) },
-      });
-      if (!response.ok) throw new Error('图床上传失败');
+        method: 'POST', body: JSON.stringify({ id }), signal,
+        headers: { 'Content-Type': 'application/json', 'X-Editor-Lease': lease, 'X-Article-Revision': String(revision) },
+      }).catch(() => null);
+      signal.throwIfAborted();
       verify();
+      if (!response) return null;
+      if (response.status === 409 || response.status === 423) throw new SessionError('复制期间文章已变化', response.status);
+      if (!response.ok) return null;
       return response.json();
     };
-    const prepared = await prepare(output, verify, upload);
+    const prepared = await prepare({ ...output, doc }, verify, upload);
     verify();
     return prepared;
   }

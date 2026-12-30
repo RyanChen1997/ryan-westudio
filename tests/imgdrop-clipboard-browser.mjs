@@ -99,6 +99,12 @@ try {
   assert.ok(load(baseline.html,null,false)('img').toArray().every(node=>node.attribs.src.startsWith('data:image/png;')));
   assert.deepEqual(posts,[],'AI export cannot upload');
   assert.equal(attempts.length,0);
+  const copyRequests = [];
+  page.on('request', req => {
+    if (req.url().startsWith(runtime.url+'/api/clipboard') || req.url()===runtime.url+'/api/export')
+      copyRequests.push({ path:new URL(req.url()).pathname, body:req.postData() });
+  });
+  runtime.store.writeExport = async () => assert.fail('copy cannot invoke full export');
   await copy.click();
   await page.getByRole('progressbar',{name:'正在处理图片'}).waitFor();
   await page.screenshot({path:path.join(dir,'copy-progress.png')});
@@ -112,6 +118,11 @@ try {
   await page.getByRole('status').filter({hasText:'备用图床 1 张 · 1 张图未转存'}).waitFor();
   assert.equal(await page.getByRole('alert').count(),0);
   assert.deepEqual([...posts].sort(),[0,1]);
+  assert.deepEqual(copyRequests.map(r=>r.path),['/api/clipboard','/api/clipboard/images','/api/clipboard/images']);
+  for (const {body} of copyRequests.slice(1)) {
+    assert.match(JSON.parse(body).id,/^[a-f0-9]{64}$/);
+    assert.ok(body.length < 100);
+  }
   let $ = load(first.html,null,false);
   const imgValues = () => $('img').toArray().map(node => [node.attribs.src,node.attribs['data-src'],node.attribs.alt]);
   assert.deepEqual(imgValues().slice(0,2),[[hosted(0),hosted(0),'第一张'],[hosted(0),hosted(0),'重复使用']]);

@@ -5,7 +5,6 @@ const endpoint = 'https://imgdrop.dev/api/img/upload';
 const blobImageHost = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
 const uploadFileLimit = 4_400_000;
 export const clipboardImageLimit = 12 * 1024 * 1024;
-export const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 async function prepareUpload(png) {
   if (png.length <= uploadFileLimit) return { bytes: png, mime: 'image/png', filename: 'image.png' };

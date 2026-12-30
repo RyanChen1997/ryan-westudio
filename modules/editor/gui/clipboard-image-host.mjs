@@ -1,63 +1,59 @@
-const rasterData = /^data:image\/(?:png|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
-const pngBackground = /url\(\s*["']?(data:image\/png;base64,[A-Za-z0-9+/]+={0,2})["']?\s*\)/g;
-// A URL is only reused within a single copy. The primary host expires it after 120 s.
+import { renderArticle } from '../render/article.mjs';
+import { liveImage } from '../render/paiban-design.mjs';
 
-async function uploadRaster(uri, signal, upload) {
-  const binary = atob(uri.slice(uri.indexOf(',') + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  signal.throwIfAborted();
-  return upload(new Blob([bytes], { type: uri.slice(5, uri.indexOf(';')) }), signal);
+// Fetch bytes into the browser only for images that cannot use a fresh link.
+async function inlineImage(ref, signal) {
+  const response = await fetch(liveImage(ref), { signal });
+  if (!response.ok) throw new Error('无法读取本地图片，请检查图片后重试');
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
-export async function hostClipboardImages(output, { signal, verify, upload, onProgress }) {
-  const template = document.createElement('template');
-  template.innerHTML = output.html;
-  const attributes = [];
-  const images = new Set();
-  for (const el of template.content.querySelectorAll('img[src],img[data-src],[style]')) {
-    for (const name of el.matches('img') ? ['src', 'data-src', 'style'] : ['style']) {
-      const value = el.getAttribute(name);
-      if (!value) continue;
-      const refs = name === 'style'
-        ? [...value.matchAll(pngBackground)].map(match => match[1])
-        : (rasterData.test(value) ? [value] : []);
-      if (!refs.length) continue;
-      refs.forEach(ref => images.add(ref));
-      attributes.push({ el, name, value });
-    }
-  }
-  const queue = [...images], total = queue.length;
-  if (!total) return output;
-
-  const links = new Map();
+export async function hostClipboardImages({ doc, revision, text, images },
+  { signal, verify, upload, onProgress, inline = inlineImage }) {
+  const ids = new Map(images.map(({ ref, id }) => [ref, id]));
+  const unique = new Map(images.map(({ ref, id }) => [id, ref]));
+  const links = new Map(), sources = new Map();
+  const queue = [...unique.keys()], total = queue.length;
   let done = 0, next = 0;
-  onProgress({ done, total });
+  if (total) onProgress({ done, total });
   async function worker() {
     while (next < total) {
       signal.throwIfAborted();
       verify();
-      const uri = queue[next++];
-      try { links.set(uri, await uploadRaster(uri, signal, upload)); }
-      catch { signal.throwIfAborted(); } // Retain inline data and report it to the user.
+      const id = queue[next++];
+      const link = await upload(id, signal);
       verify();
+      if (link) links.set(id, link);
+      else sources.set(id, await inline(unique.get(id), signal));
       onProgress({ done: ++done, total });
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, total) }, worker));
+  // Recheck the earliest links after slow uploads and any local fallbacks.
+  while (links.size) {
+    const safeUntil = Date.now() + 20_000;
+    const stale = [...links].filter(([, link]) => !Number.isFinite(link.expiresAt) || link.expiresAt < safeUntil);
+    if (!stale.length) break;
+    for (const [id] of stale) {
+      signal.throwIfAborted();
+      verify();
+      links.delete(id);
+      sources.set(id, await inline(unique.get(id), signal));
+    }
+  }
+  signal.throwIfAborted();
   verify();
-  // Do not paste dead links when a slow batch outlasts the first upload.
-  const safeUntil = Date.now() + 20_000;
-  for (const [uri, link] of links) {
-    if (!Number.isFinite(link.expiresAt) || link.expiresAt < safeUntil) links.delete(uri);
-  }
+  const html = renderArticle(doc, ref => {
+    const id = ids.get(ref), src = links.get(id)?.url ?? sources.get(id);
+    if (!src) throw new Error('图片与当前排版不一致，请重新复制');
+    return src;
+  });
   const backup = [...links.values()].filter(link => link.provider === 'imgdrop').length;
-  const imagesHosted = { total, backup, inline: total - links.size };
-  for (const { el, name, value } of attributes) {
-    const replaced = name === 'style'
-      ? value.replace(pngBackground, (match, uri) => links.has(uri) ? `url(${links.get(uri).url})` : match)
-      : (links.get(value)?.url ?? value);
-    if (replaced !== value) el.setAttribute(name, replaced);
-  }
-  return { ...output, html: links.size ? template.innerHTML : output.html, imagesHosted };
+  return { revision, text, html, imagesHosted: { total, backup, inline: sources.size } };
 }
