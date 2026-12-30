@@ -42,9 +42,11 @@ async function uploadPrimary(input, signal, gif) {
   const match = /^\/i\/ws-(\d{13})-[a-f0-9]{32}\.(png|gif)$/.exec(url.pathname);
   const expiresAt = Date.parse(data.expiresAt);
   const now = Date.now();
+  // Accept both host versions during rollout, with 10 seconds of clock skew.
+  const ttl = data.ttlSeconds;
   if (data.url !== primaryOrigin + url.pathname || !match || match[2] !== (gif ? 'gif' : 'png') ||
-      data.mime !== type || data.bytes !== input.length || data.ttlSeconds !== 120 ||
-      expiresAt !== Number(match[1]) || expiresAt < now + 30_000 || expiresAt > now + 130_000) {
+      data.mime !== type || data.bytes !== input.length || (ttl !== 240 && ttl !== 120) ||
+      expiresAt !== Number(match[1]) || expiresAt < now + 30_000 || expiresAt > now + ttl * 1000 + 10_000) {
     throw new Error('自建图床返回的链接或有效期不正确');
   }
   return { url: data.url, expiresAt, provider: 'primary' };
