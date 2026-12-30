@@ -1,6 +1,6 @@
 {
   "name": "ryan-westudio",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "proTemplateCount": 58,
   "description": "本地 Tiptap 公众号协作编辑器",
   "scripts": {
