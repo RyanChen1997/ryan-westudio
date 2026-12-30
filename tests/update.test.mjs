@@ -54,3 +54,11 @@ test('open updater preserves original checkout files in a backup and never repla
   assert.equal(await fs.readFile(path.join(result.backup, 'article/project.json'), 'utf8'), 'my article');
   assert.equal(await fs.readFile(path.join(dest, 'dist/index.html'), 'utf8'), 'editor');
 });
+
+test('OSS release checks and normal updates stay independent of explicit Pro conversion', async () => {
+  const read = name => fs.readFile(new URL('../' + name, import.meta.url), 'utf8');
+  const [guide, check, update] = await Promise.all(['AI_INSTALL.md', 'scripts/check-update.mjs', 'scripts/install-update.mjs'].map(read));
+  assert.match(guide, /upgrade --from/);
+  assert.match(guide, /完整备份/);
+  assert.doesNotMatch(check + update, /api\/cli|npx|westudio\.airyanchen\.cc/);
+});
