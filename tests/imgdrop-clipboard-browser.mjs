@@ -52,10 +52,10 @@ try {
       const file = options.body.get('file');
       attempts.push(file.size);
       if (!healthy) return new Response('full', { status: 507 });
-      const until = Date.now() + 120000;
+      const until = Date.now() + 240000;
       const name = 'ws-' + until + '-' + attempts.length.toString(16).padStart(32,'0') + '.png';
       return Response.json({url:'https://img-upload.qisimiaoxiang.site/i/' + name, mime:file.type, bytes:file.size,
-        ttlSeconds:120, expiresAt:new Date(until).toISOString()}, {status:201});
+        ttlSeconds:240, expiresAt:new Date(until).toISOString()}, {status:201});
     }
     if (String(url) !== endpoint) return originalFetch(url, options);
     assert.equal(options.method, 'POST');

@@ -11,11 +11,11 @@ const primary = 'https://img-upload.qisimiaoxiang.site/api/img/upload';
 const secondary = 'https://imgdrop.dev/api/img/upload';
 const backupURL = 'https://test.public.blob.vercel-storage.com/i/sample.png';
 const signal = new AbortController().signal;
-function link(bytes, format = 'png') {
-  const expiry = Date.now() + 120000;
+function link(bytes, format = 'png', ttlSeconds = 240) {
+  const expiry = Date.now() + ttlSeconds * 1000;
   return {
     url: 'https://img-upload.qisimiaoxiang.site/i/ws-' + expiry + '-' + 'a'.repeat(32) + '.' + format,
-    mime: 'image/' + format, bytes, expiresAt: new Date(expiry).toISOString(), ttlSeconds: 120,
+    mime: 'image/' + format, bytes, expiresAt: new Date(expiry).toISOString(), ttlSeconds,
   };
 }
 function backup() {
@@ -41,6 +41,14 @@ test('copy sends one original file to the primary first, including large images 
   await assert.rejects(uploadClipboardImage(Buffer.alloc(clipboardImageLimit+1),signal),/12 MiB/);
   assert.equal(fn.mock.callCount(),0);
 });
+test('a two-minute response is still accepted while the image host rolls out', async t => {
+  const fn = t.mock.method(globalThis,'fetch',async address => {
+    assert.equal(address,primary);
+    return Response.json(link(png.length,'png',120),{status:201});
+  });
+  assert.equal((await uploadClipboardImage(png,signal)).provider,'primary');
+  assert.equal(fn.mock.callCount(),1);
+});
 test('HTTP, invalid attachment, expiry, capacity, timeout and connection failures all try ImgDrop next', async t => {
   const ok=link(png.length);
   for (const fail of [
@@ -48,7 +56,8 @@ test('HTTP, invalid attachment, expiry, capacity, timeout and connection failure
     ()=>new Response('bad json'),()=>{throw new TypeError('offline')},
     ()=>{throw new DOMException('expired','TimeoutError')},
     ...[{url:ok.url+'?key=bad'},{url:ok.url.replace('qisimiaoxiang.site','example.com')},
-      {expiresAt:new Date(0).toISOString()},{mime:'text/html'},{ttlSeconds:500},{bytes:1}]
+      {expiresAt:new Date(0).toISOString()},{mime:'text/html'},{ttlSeconds:500},{ttlSeconds:120},
+      {...link(png.length,'png',300),ttlSeconds:240},{bytes:1}]
       .map(changes=>()=>Response.json({...ok,...changes})),
   ]) {
     const fn=t.mock.method(globalThis,'fetch',async (url,opt)=>{
@@ -83,7 +92,7 @@ test('copy uploads only used files once per click and renders fresh links in CSS
   assert.equal(output.text, exported.text);
   assert.match(output.text, /图注/);
   let n = 0;
-  const send = async () => ({provider:'primary',url:primary + '/' + (++n) + '.png',expiresAt:Date.now()+120000});
+  const send = async () => ({provider:'primary',url:primary + '/' + (++n) + '.png',expiresAt:Date.now()+240000});
   const copy = (upload, inline) => hostClipboardImages({ ...output, doc }, {signal, verify(){}, onProgress(){}, upload, inline});
   const first = await copy(send), second = await copy(send);
   assert.equal(n,16);
@@ -113,7 +122,7 @@ test('many large pictures never enter the copy response or the plaintext parser'
     signal, verify(){}, onProgress(){},
     async upload(id) {
       uploads++;
-      return {provider:'primary',url:primary+'/'+id+'.png',expiresAt:Date.now()+120000};
+      return {provider:'primary',url:primary+'/'+id+'.png',expiresAt:Date.now()+240000};
     },
   });
   assert.equal(uploads,61);
