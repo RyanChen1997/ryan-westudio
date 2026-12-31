@@ -26,6 +26,9 @@ try {
   const dialog = page.getByRole('dialog', { name: '升级到 WeStudio Pro', exact: true });
   const close = dialog.getByRole('button', { name: '关闭升级介绍' });
   const buy = dialog.getByRole('link', { name: '前往官网购买 Pro' });
+  const prompt = '帮我把 skill `ryan-westudio` 升级到 pro';
+  const preview = dialog.getByText(prompt, { exact: true });
+  const copy = dialog.getByRole('button', { name: '复制提示词', exact: true });
   const viewport = async (width, height) => {
     await page.setViewportSize({ width, height });
     await page.evaluate(async () => {
@@ -48,11 +51,18 @@ try {
   assert.ok(await dialog.evaluate(el => el.matches(':modal')));
   assert.equal(await buy.getAttribute('href'), 'https://westudio.airyanchen.cc/account');
   assert.equal(await buy.getAttribute('rel'), 'noopener noreferrer');
-  for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568]]) {
+  await copy.waitFor();
+  await dialog.getByText('一句话让 AI 帮你升级 pro', { exact: true }).waitFor();
+  assert.equal(await preview.getAttribute('title'), prompt);
+  for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [460, 800], [390, 844], [375, 667], [320, 568]]) {
     await viewport(width, height);
     assert.deepEqual(await table.locator('tbody tr').first().locator('td').allTextContents(),
       [`${templates.length} 套`, `${manifest.proTemplateCount} 套`]);
     await capture('comparison-' + width);
+    const clipped = await preview.evaluate(el => el.scrollWidth > el.clientWidth);
+    if (width >= 768) assert.equal(clipped, false);
+    if (width === 320) assert.equal(clipped, true);
+    if (clipped) assert.equal(await preview.evaluate(el => getComputedStyle(el).textOverflow), 'ellipsis');
     const bounds = await dialog.evaluate(el => {
       const box = el.getBoundingClientRect(), surface = el.querySelector('.pro-surface');
       return { fits: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth,
@@ -60,11 +70,41 @@ try {
     });
     assert.ok(bounds.fits && bounds.overflow <= 1 && bounds.scroll <= 1, `dialog should fit at ${width}×${height}`);
   }
+  // Keep the user's clipboard intact while checking both entry points and denied permission.
+  await page.evaluate(() => {
+    window.copies = [];
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async text => {
+        if (window.denyCopy) throw new DOMException('Denied', 'NotAllowedError');
+        window.copies.push(text);
+      },
+    } });
+  });
+  await preview.click();
+  assert.deepEqual(await page.evaluate(() => window.copies), [prompt]);
+  await dialog.getByRole('button', { name: '已复制', exact: true }).waitFor({ timeout: 2000 });
+  await capture('copied-320');
+  await page.evaluate(() => { window.denyCopy = true; });
+  await dialog.getByRole('button', { name: '已复制', exact: true }).click();
+  await dialog.getByText(/请手动复制/).waitFor();
+  assert.equal(await page.evaluate(() => getSelection().toString()), prompt);
+  assert.equal(await preview.evaluate(el => el.scrollWidth > el.clientWidth), false);
+  await viewport(1440, 900);
+  await page.evaluate(() => { window.denyCopy = false; });
+  await copy.press('Enter');
+  await dialog.getByRole('button', { name: '已复制', exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.copies), [prompt, prompt]);
+  assert.equal(page.context().pages().length, 1);
+  assert.equal(runtime.store.current.revision, 0);
+  await capture('copied-1440');
   // No intermediate shrinking state when the OS requests reduced motion.
   await close.click();
   assert.equal(await page.locator('[data-minimizing]').count(), 0);
   await dialog.waitFor({ state: 'hidden' });
   await dock.waitFor();
+  await dock.click();
+  await copy.waitFor();
+  await continueEditing(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     await viewport(width, height);
@@ -106,7 +146,7 @@ try {
     assert.equal(runtime.store.current.revision, 0);
   }
   assert.deepEqual(errors, []);
-  console.log('PASS Pro comparison: responsive layouts, minimize to dock, reopen, reduced motion and reload');
+  console.log('PASS Pro comparison: prompt copy and fallback, responsive layouts, minimize to dock, reopen, reduced motion and reload');
 } finally {
   await browser?.close();
   await runtime?.close();

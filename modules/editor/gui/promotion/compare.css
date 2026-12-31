@@ -9,8 +9,9 @@
 
 .pro-compare .compare-content {
   display: grid;
-  gap: clamp(1rem, 4vw, 1.5rem);
+  gap: clamp(1rem, 4vw, 1.25rem);
   padding: clamp(1rem, 5vw, 2rem);
+  padding-block-end: var(--space-4);
 }
 .pro-compare h2 {
   margin: 0;
@@ -74,12 +75,14 @@
 .pro-compare tr:last-child td:last-child {
   border-radius: 0 0 var(--card-radius) var(--card-radius);
 }
-.pro-compare .compare-content .pro-buy { flex: 1; }
-
 @media (max-width: 32rem) {
   .pro-compare table { font-size: clamp(.75rem, 3.5vw, .875rem); }
   .pro-compare :is(th, td) { padding-inline: .125rem; }
   .pro-compare th:first-child { width: 25%; padding-left: 0; }
   .pro-compare th:last-child { width: 44%; }
   .pro-compare tbody th svg { display: none; }
+}
+@media (max-height: 40rem) {
+  .pro-compare .compare-content { gap: var(--space-3); padding-block: var(--space-4) var(--space-2); }
+  .pro-compare :is(th, td) { padding-block: var(--space-2); }
 }

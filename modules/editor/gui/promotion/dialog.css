@@ -40,29 +40,64 @@ dialog.pro-promotion[data-minimizing]::backdrop {
   color: var(--promo-ink);
   background: var(--promo-close-bg);
 }
-.pro-actions {
+.pro-upgrade { min-width: 0; }
+.pro-upgrade p {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font: 600 .875rem/1.5 var(--font-body);
 }
-.pro-actions .astryx-button {
-  min-height: 2.875rem;
-  padding-inline: 1.125rem;
-  border-radius: .75rem;
+.pro-upgrade p svg { color: var(--promo-accent); flex: none; }
+.pro-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--surface-warm);
+  border: 1px solid color-mix(in srgb, var(--promo-accent) 22%, transparent);
+  border-radius: var(--card-radius);
+  cursor: pointer;
+}
+.pro-prompt q {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  quotes: none;
+  user-select: text;
+  font: 500 1rem/1.5 var(--font-body);
+}
+.pro-prompt q[data-manual] { white-space: normal; overflow-wrap: anywhere; }
+.pro-promotion .pro-copy {
+  flex: none;
+  min-width: 8rem;
+  min-height: 2.75rem;
+  border-radius: var(--control-radius);
   border: 0;
-  font: 600 .9375rem/1.4 var(--font-body);
-}
-.pro-actions .pro-buy {
+  font: 600 .875rem/1.4 var(--font-body);
   background: var(--promo-accent);
   color: var(--promo-on-accent);
 }
-.pro-actions .pro-continue {
+.pro-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+}
+.pro-actions .astryx-button {
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--control-radius);
+  border: 0;
+  font: 500 .875rem/1.4 var(--font-body);
   background: transparent;
   color: var(--promo-muted);
-  font-weight: 500;
 }
-.pro-promotion :is(.pro-buy, .pro-continue, .pro-close):focus-visible {
+.pro-actions .pro-buy { color: var(--promo-accent); }
+.pro-promotion :is(.pro-copy, .pro-buy, .pro-continue, .pro-close):focus-visible {
   outline: .15rem solid var(--promo-ink);
   outline-offset: .15rem;
 }
@@ -71,20 +106,21 @@ dialog.pro-promotion[data-minimizing]::backdrop {
     background: color-mix(in srgb, var(--promo-ink) 10%, transparent);
     color: var(--promo-ink);
   }
-  .pro-actions .pro-buy:hover { filter: brightness(1.06); }
+  .pro-actions .pro-buy:hover { background: var(--soft); }
+  .pro-prompt:hover { border-color: var(--selected-border); }
+  .pro-prompt:hover .pro-copy { filter: brightness(1.06); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pro-actions .astryx-button { transition: transform .15s, background .15s, filter .15s; }
-  .pro-actions .pro-buy:hover { transform: translateY(-1px); }
-  .pro-actions .astryx-button:active { transform: scale(.98); }
+  .pro-prompt { transition: border-color .15s; }
+  .pro-promotion .astryx-button { transition: transform .15s, background .15s, filter .15s; }
+  .pro-copy:hover { transform: translateY(-1px); }
+  .pro-promotion .astryx-button:active { transform: scale(.98); }
 }
-@media (max-width: 25rem) {
-  .pro-actions { flex-direction: column; gap: var(--space-1); }
-  .pro-actions .astryx-button { width: 100%; }
-}
-@media (max-height: 45rem) and (max-width: 25rem) {
-  .pro-actions { flex-direction: row; }
-  .pro-actions .astryx-button { width: auto; padding-inline: .625rem; font-size: .875rem; }
+@media (max-width: 28rem) {
+  .pro-prompt { flex-direction: column; padding: var(--space-3) var(--space-2) var(--space-2); }
+  .pro-prompt q { font-size: .9375rem; }
+  .pro-prompt .pro-copy { width: 100%; }
+  .pro-upgrade p { font-size: .8125rem; }
 }
 @media (pointer: coarse) {
   .pro-promotion .pro-close { width: 2.75rem; height: 2.75rem; inset: .5rem .5rem auto auto; }
