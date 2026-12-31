@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
-import { ChevronRight, LayoutGrid, ImagePlus } from 'lucide-react';
+import { ChevronRight, LayoutGrid, ImagePlus, MoveHorizontal } from 'lucide-react';
 import { photoLayouts } from '../core/insert-presets.mjs';
 import welcomeCover from './assets/welcome-banner.jpg';
 
@@ -17,6 +17,9 @@ const previews = [
 function Preview({ card }) {
   if (card.symbol) return <Text aria-hidden="true" className="style-preview-symbol">{card.symbol}</Text>;
   if (card.cover) return <img src={card.cover} alt="" />;
+  if (card.id === 'swipe') return <section className="photo-mini swipe-mini" aria-hidden="true">
+    <section><i /><i /><i /></section><MoveHorizontal size={16} />
+  </section>;
   if (card.rows) return <section className="photo-mini" aria-hidden="true">{card.rows.map((n, row) =>
     <section key={row}>{Array.from({ length: n }, (_, col) => <i key={col} />)}</section>)}</section>;
   return null;

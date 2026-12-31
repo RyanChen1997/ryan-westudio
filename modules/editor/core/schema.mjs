@@ -90,7 +90,8 @@ const ArticleImage = Node.create({
   },
 });
 const PhotoGroup = Node.create({
-  name: 'photoGroup', group: 'block', content: 'image{2,4}', isolating: true,
+  // The session and store enforce the exact size of fixed grids. A swipe gallery can grow.
+  name: 'photoGroup', group: 'block', content: 'image+', isolating: true,
   addAttributes: () => ({ layout: { default: 'pair', validate: id => { if (!photoLayout(id) || id === 'single') throw new Error('未知图组版式'); } } }),
   parseHTML: () => [{ tag: 'section[data-photo-group]', getAttrs: el => photoLayout(el.getAttribute('layout')) ? {} : false }],
   renderHTML: ({ HTMLAttributes }) => ['section', mergeAttributes(HTMLAttributes, { 'data-photo-group': '' }), 0],

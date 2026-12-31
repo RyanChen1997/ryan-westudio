@@ -115,6 +115,19 @@ export function presentation(input, { arrange = true } = {}) {
       if (a.fontSize || a.color) tree = mapTree(tree, item => isTextSlot(item) ? element(item[0], joinCSS(item[1], visualCSS({ fontSize: a.fontSize, color: a.color })), item[2], item[3]) : item);
     } else if (type === 'paragraph') {
       tree = list?.first ? element('span', 'display:inline;', ['$text']) : role[last ? 'paragraphLast' : 'paragraph'];
+    } else if (type === 'photoGroup' && a.layout === 'swipe') {
+      // Native, script-free scrolling in both the editor and copied HTML. A sliver
+      // of the next picture is a swipe cue even without editor controls.
+      const track = element('section', 'display:block;box-sizing:border-box;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;white-space:nowrap;text-align:left;font-size:0;line-height:0;letter-spacing:0;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch',
+        ['$children'], { role: 'group', 'aria-label': '左右滑动查看照片' });
+      tree = element('section', 'display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:16px 0;text-indent:0', [track]);
+      inside = children.map(child => {
+        const photo = element('img', `display:block;width:${child.attrs.scale ?? 100}%;max-width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;margin:0 auto;border:0`, [], { src: '$image' });
+        const slide = 'display:inline-block;box-sizing:border-box;vertical-align:top;white-space:normal;scroll-snap-align:start;scroll-snap-stop:always;text-align:center;' +
+          (children.length === 1 ? 'width:100%' : 'width:94%;padding-right:1.5%');
+        return { node: child, inside: [], templateId: template.id, tree: element('section', joinCSS(slide, visualCSS(child.attrs)), [photo,
+          ...(child.attrs.caption ? [element('p', 'font-size:13px;line-height:1.5;text-indent:0;text-align:center;margin:6px 0 0;overflow-wrap:anywhere', ['$caption'])] : [])]) };
+      });
     } else if (type === 'photoGroup') {
       const columns = photoLayout(a.layout).rows.flatMap(n => Array(n).fill(n));
       tree = element('section', 'display:block;width:100%;font-size:0;line-height:0;margin:16px 0;text-align:left;text-indent:0;letter-spacing:0', ['$children']);

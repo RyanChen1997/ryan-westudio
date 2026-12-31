@@ -87,6 +87,20 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .editor-stage:not([data-layout-locked="true"]) .tiptap :is(img[data-article-node="image"],[data-article-node="image"] img) {cursor:pointer;}
 .tiptap[contenteditable="true"] [data-article-node="photoGroup"] img {touch-action:none;cursor:grab;user-select:none;-webkit-user-drag:none;}
 .tiptap[contenteditable="true"] [data-article-node="photoGroup"] img:active {cursor:grabbing;}
+.tiptap[contenteditable="true"] [data-swipe-gallery] img {touch-action:auto;}
+.tiptap [data-swipe-gallery] > [role="group"] {overscroll-behavior-x:contain;scrollbar-width:thin;}
+.tiptap [data-swipe-gallery] > [role="group"]:focus-visible {outline:2px solid var(--focus);outline-offset:-2px;}
+.studio .tiptap .swipe-tools {
+  display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap;
+  margin:var(--space-2) auto 0;padding:var(--space-1);box-sizing:border-box;max-width:100%;width:fit-content;
+  border:1px solid var(--border);background:var(--surface);border-radius:var(--card-radius);
+  color:var(--fg);font:500 .8125rem/1.4 var(--font-body);letter-spacing:normal;user-select:none;
+}
+.studio .tiptap .swipe-tools :is(.swipe-nav,.swipe-actions) {display:flex;align-items:center;flex-wrap:wrap;justify-content:center;}
+.swipe-nav output {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.studio .tiptap .swipe-tools .astryx-button {box-sizing:border-box;}
+.studio .tiptap .swipe-tools [aria-label="添加照片"] {color:var(--accent-hover);background:var(--soft);border-color:transparent;}
+.studio .tiptap .swipe-tools [aria-label="移除当前照片"]:hover {color:var(--danger);}
 .photo-replace-mask {pointer-events:none;position:absolute;z-index:1;display:flex;gap:6px;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;min-width:0;min-height:0;padding:0;border:0;background:rgb(45 47 50 / 65%);color:white;font:600 14px/1.3 var(--font-body);cursor:pointer;}
 .photo-replace-mask[data-compact="true"] span {display:none;}
 .editor-body .tiptap {border:0;outline:none;}
@@ -99,12 +113,21 @@ body {overflow:hidden;-webkit-font-smoothing:antialiased;}
 .photo-mini section {flex:1;display:flex;gap:3px;min-height:0;}
 .photo-mini i {flex:1;border-radius:2px;background:linear-gradient(155deg,transparent 54%,#77a69a 55% 70%,#54877b 71%),radial-gradient(circle at 74% 25%,#fff4c8 0 5%,transparent 6%),#d7e8df;}
 .photo-mini i:nth-child(even),.photo-mini section:nth-child(even) i:first-child {filter:hue-rotate(34deg);}
+.photo-mini.swipe-mini {padding:var(--space-2) 0;align-items:center;color:var(--accent);}
+.swipe-mini section {width:138%;justify-content:center;}
+.swipe-mini i:nth-child(2) {flex:2;}
 .extra-style-card img {display:block;width:100%;height:auto;border-radius:4px;}
 .editor-body {position:relative;}
 .extra-style-card {position:relative;}
 .extra-style-card .locked-badge {position:absolute;top:5px;right:5px;border-radius:4px;padding:2px 5px;background:var(--pro-gold,#f7d277);color:var(--pro-ink,#664005);font-weight:700;}
 .style-preview-symbol {display:grid;place-items:center;min-height:80px;font-size:32px;color:var(--accent);}
 .editor-body .tiptap:focus-visible {outline:none;}
+/* A fit-content paragraph shrinks to zero around ProseMirror's empty-line break.
+   Keep a clickable line and a visible popover anchor until the first character. */
+.editor-body .tiptap[contenteditable="true"] [data-article-node="paragraph"][style*="fit-content"]:is(:empty,:has(> br.ProseMirror-trailingBreak:only-child)) {
+  width:auto!important;
+  text-align:center!important;
+}
 .editor-body .tiptap .ProseMirror-selectednode {outline:1px solid var(--focus);outline-offset:-1px;}
 .night-reading {width:100%;min-width:0;}
 .inspector {display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:25px 23px;background:var(--surface);border:1px solid var(--border);border-radius:var(--panel-radius);box-shadow:var(--panel-shadow);}

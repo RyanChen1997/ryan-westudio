@@ -6,7 +6,8 @@ import { photoCount, photoLayout } from '../core/insert-presets.mjs';
 const registered = new WeakMap();
 export async function insertPhotoLayout(api, layoutId, placement, stillCurrent) {
   const session = api.session, expectedRevision = session.revision;
-  const count = photoCount(photoLayout(layoutId));
+  // Two starter slots, not a limit on the number of slides.
+  const count = layoutId === 'swipe' ? 2 : photoCount(photoLayout(layoutId));
   let asset = registered.get(session);
   if (!asset) {
     const response = await fetch(placeholderURL);
