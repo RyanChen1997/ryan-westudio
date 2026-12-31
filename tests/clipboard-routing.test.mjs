@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { parseMarkdown } from '../modules/editor/core/markdown.mjs';
 import { prepareClipboard, exportArticle } from '../modules/editor/export/index.mjs';
+import { prepareTransferImage } from '../modules/editor/export/transfer-image.mjs';
 import { uploadClipboardImage, clipboardImageLimit } from '../modules/editor/tools/clipboard-image-upload.mjs';
 import { hostClipboardImages } from '../modules/editor/gui/clipboard-image-host.mjs';
 
-const png = await readFile(new URL('../fixtures/article-sample.png',import.meta.url));
+const png = await sharp(await readFile(new URL('../fixtures/article-sample.png',import.meta.url))).ensureAlpha(0.5).png().toBuffer();
 const primary = 'https://img-upload.qisimiaoxiang.site/api/img/upload';
 const secondary = 'https://imgdrop.dev/api/img/upload';
 const backupURL = 'https://test.public.blob.vercel-storage.com/i/sample.png';
@@ -15,14 +18,66 @@ function link(bytes, format = 'png', ttlSeconds = 240) {
   const expiry = Date.now() + ttlSeconds * 1000;
   return {
     url: 'https://img-upload.qisimiaoxiang.site/i/ws-' + expiry + '-' + 'a'.repeat(32) + '.' + format,
-    mime: 'image/' + format, bytes, expiresAt: new Date(expiry).toISOString(), ttlSeconds,
+    mime: format === 'jpg' ? 'image/jpeg' : 'image/' + format, bytes, expiresAt: new Date(expiry).toISOString(), ttlSeconds,
   };
 }
 function backup() {
   return Response.json({url:backupURL, mime:'image/png', expiresAt:new Date(Date.now()+86400000).toISOString()});
 }
-test('copy sends one original file to the primary first, including large images and GIF', async t => {
-  for (const [data,isGif] of [[png,false],[Buffer.alloc(clipboardImageLimit),false],[Buffer.from('GIF89a'),true]]) {
+test('opaque clipboard copies use a smaller full-size JPEG with matching bytes on both hosts', async t => {
+  const raw = {width:480,height:320,channels:3};
+  const photo = await sharp(randomBytes(raw.width*raw.height*3),{raw}).png().toBuffer();
+  const saved = Buffer.from(photo);
+  const encoded = await prepareTransferImage(photo);
+  assert.equal(encoded.mime,'image/jpeg');
+  assert.equal('image.'+encoded.ext,'image.jpg');
+  assert.ok(encoded.bytes.length < photo.length * 0.5);
+  const {format,width,height} = await sharp(encoded.bytes).metadata();
+  assert.deepEqual([format,width,height],['jpeg',raw.width,raw.height]);
+  const sent = [];
+  let fallback = false;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const file = options.body.get('file');
+    sent.push({url,bytes:Buffer.from(await file.arrayBuffer()),mime:file.type,name:file.name});
+    if (url === primary) return Response.json(link(file.size,fallback?'png':'jpg'));
+    return Response.json({url:backupURL.replace('.png','.jpg'),mime:'image/jpeg',expiresAt:new Date(Date.now()+86400000).toISOString()});
+  });
+  assert.equal((await uploadClipboardImage(photo,signal)).provider,'primary');
+  fallback = true; // Mismatched extension and MIME cannot be accepted for the primary.
+  assert.equal((await uploadClipboardImage(photo,signal)).provider,'imgdrop');
+  assert.deepEqual(sent.map(item=>item.url),[primary,primary,secondary]);
+  for (const item of sent) {
+    assert.equal(item.mime,encoded.mime);
+    assert.equal(item.name,'image.'+encoded.ext);
+    assert.deepEqual(item.bytes,encoded.bytes);
+  }
+  assert.deepEqual(photo,saved);
+});
+test('all opaque images use JPEG even when larger, transparent pixels and GIF stay intact', async () => {
+  const raw = {width:240,height:200,channels:3};
+  const image = sharp(randomBytes(raw.width*raw.height*3),{raw});
+  const opaque = await image.clone().ensureAlpha().png().toBuffer();
+  const transparent = await image.clone().ensureAlpha(0.65).png().toBuffer();
+  assert.equal((await prepareTransferImage(opaque)).mime,'image/jpeg');
+  assert.deepEqual((await prepareTransferImage(transparent)).bytes,transparent);
+  const tiny = await sharp({create:{width:1,height:1,channels:3,background:'blue'}}).png().toBuffer();
+  const encoded = await prepareTransferImage(tiny);
+  assert.equal(encoded.mime,'image/jpeg');
+  assert.ok(encoded.bytes.length > tiny.length);
+  assert.deepEqual((await prepareTransferImage(png)).bytes,png);
+  const gif = await image.clone().gif().toBuffer();
+  assert.deepEqual(await prepareTransferImage(gif),{bytes:gif,mime:'image/gif',ext:'gif'});
+});
+test('a stale revision during encoding stops upload before either provider', async t => {
+  const fn=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')});
+  await assert.rejects(uploadClipboardImage(png,signal,()=>{throw Error('stale');}),/stale/);
+  assert.equal(fn.mock.callCount(),0);
+});
+test('transparent PNG and GIF bytes survive upload and the host size limit still applies', async t => {
+  const gif = await sharp(png).gif().toBuffer();
+  const atLimit = Buffer.alloc(clipboardImageLimit);
+  gif.copy(atLimit);
+  for (const [data,isGif] of [[png,false],[atLimit,true],[gif,true]]) {
     const fn=t.mock.method(globalThis,'fetch',async (address,opt)=>{
       assert.equal(address,primary);
       assert.equal(opt.redirect,'error');
@@ -31,14 +86,14 @@ test('copy sends one original file to the primary first, including large images 
       assert.deepEqual(Buffer.from(await file.arrayBuffer()),data);
       return Response.json(link(data.length,isGif?'gif':'png'),{status:201});
     });
-    const result=await uploadClipboardImage(data,signal,isGif);
+    const result=await uploadClipboardImage(data,signal);
     assert.equal(result.provider,'primary');
     assert.equal(fn.mock.callCount(),1);
     fn.mock.restore();
   }
   assert.equal(clipboardImageLimit,12*1024*1024);
   const fn=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')});
-  await assert.rejects(uploadClipboardImage(Buffer.alloc(clipboardImageLimit+1),signal),/12 MiB/);
+  await assert.rejects(uploadClipboardImage(Buffer.concat([atLimit,Buffer.alloc(1)]),signal),/12 MiB/);
   assert.equal(fn.mock.callCount(),0);
 });
 test('a two-minute response is still accepted while the image host rolls out', async t => {

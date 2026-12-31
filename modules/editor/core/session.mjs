@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core';
 import { Plugin, TextSelection, NodeSelection } from '@tiptap/pm/state';
 import { NodeRange } from '@tiptap/pm/model';
-import { photoLayout, photoCount, validPhotoGroup } from './insert-presets.mjs';
+import { photoLayout, matchesPhotoCount, validPhotoGroup } from './insert-presets.mjs';
 import { closeHistory } from '@tiptap/pm/history';
 import { extensions, assignIds, validateStyle, validatePageMargin, validateCropPercent, visualKeys } from './schema.mjs';
 import { IMAGE_SCALE_MAX, validateImageScale } from './image-scale.mjs';
@@ -56,7 +56,7 @@ function blockJSON(op, assets) {
   if (op.block === 'paragraph') return paragraph;
   if (op.block === 'photoGroup') {
     const layout = photoLayout(op.layout);
-    if (!layout || layout.id === 'single' || !Array.isArray(op.images) || op.images.length !== photoCount(layout)) throw new SessionError('照片数量与版式不符');
+    if (!Array.isArray(op.images) || !matchesPhotoCount(layout, op.images.length)) throw new SessionError('照片数量与版式不符');
     return { type: 'photoGroup', attrs: { layout: layout.id }, content: op.images.map(image => blockJSON({ ...image, block: 'image' }, assets)) };
   }
   if (op.guide != null) throw new SessionError('此样式仅供 Pro 使用');
@@ -269,7 +269,8 @@ export class EditorSession {
             // Delete from the end so all other positions remain valid.
             const decorations = [], groups = [];
             tr.doc.descendants((node, pos) => {
-              if (node.type.name === 'photoGroup') groups.push(node.attrs.id);
+              // A swipe gallery retains its reading order and navigation across templates.
+              if (node.type.name === 'photoGroup' && node.attrs.layout !== 'swipe') groups.push(node.attrs.id);
               if (node.type.name === 'decoration') decorations.push({ pos, size: node.nodeSize });
               else if (node.attrs.id) tr.setNodeMarkup(pos, undefined, {
                 ...node.attrs, ...Object.fromEntries(visualKeys.map(k => [k, null])),
@@ -286,9 +287,34 @@ export class EditorSession {
             tr.setDocAttribute('themeId', null);
             tr.setDocAttribute('pageMargin', null); break;
           }
+          case 'appendPhotos': {
+            const { node, pos } = locate(tr.doc, op.nodeId);
+            if (node.type.name !== 'photoGroup' || node.attrs.layout !== 'swipe') throw new SessionError('只能给左右滑动图组追加照片');
+            const batch = blockJSON({ block: 'photoGroup', layout: 'swipe', images: op.images }, this.assets);
+            const photos = batch.content.map(image => this.editor.schema.nodeFromJSON(assignIds(image)));
+            const end = pos + node.nodeSize - 1;
+            tr.insert(end, photos);
+            if (op.focus) tr.setSelection(NodeSelection.create(tr.doc, end));
+            break;
+          }
+          case 'movePhoto': {
+            const { node, pos } = locate(tr.doc, op.nodeId);
+            const at = tr.doc.resolve(pos), group = at.parent;
+            if (node.type.name !== 'image' || group.type.name !== 'photoGroup' || group.attrs.layout !== 'swipe' ||
+                ![-1, 1].includes(op.direction)) throw new SessionError('只能在左右滑动图组中前后移动照片');
+            const index = at.index() + op.direction;
+            if (index < 0 || index >= group.childCount) throw new SessionError('照片已在图组边界');
+            const neighbor = group.child(index);
+            // Both siblings are leaf images. Swap the nodes, preserving IDs, captions and assets.
+            const start = Math.min(pos, pos + op.direction);
+            tr.replaceWith(start, start + 2, op.direction === 1 ? [neighbor, node] : [node, neighbor]);
+            tr.setSelection(NodeSelection.create(tr.doc, pos + op.direction));
+            break;
+          }
           case 'positionPhoto': {
             const { pos, node } = locate(tr.doc, op.nodeId);
             if (node.type.name !== 'image' || tr.doc.resolve(pos).parent.type.name !== 'photoGroup') throw new SessionError('只能调整图组照片的取景');
+            if (tr.doc.resolve(pos).parent.attrs.layout === 'swipe') throw new SessionError('滑动图组保留完整照片，无需取景');
             validateCropPercent(op.x); validateCropPercent(op.y);
             if (node.attrs.cropX !== op.x || node.attrs.cropY !== op.y) tr.setNodeMarkup(pos, undefined, { ...node.attrs, cropX: op.x, cropY: op.y });
             break;

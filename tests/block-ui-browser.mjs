@@ -66,6 +66,19 @@ try {
   assert.equal((await snapshot()).revision, initial.revision);
 
   // A default empty paragraph is inserted immediately; dismissing the picker keeps it.
+  // Exercise the shared fit-content rule without bundling a Pro template.
+  const widths = await page.evaluate(() => {
+    const probe = document.createElement('section');
+    probe.className = 'editor-body';
+    probe.innerHTML = '<div class="tiptap" contenteditable="true"><p data-article-node="paragraph" style="width:fit-content;max-width:90%;margin:auto"><br class="ProseMirror-trailingBreak"></p></div>';
+    document.body.append(probe);
+    const line = probe.querySelector('p'), blank = line.getBoundingClientRect().width;
+    line.textContent = '正文';
+    const filled = line.getBoundingClientRect().width;
+    probe.remove();
+    return {blank, filled};
+  });
+  assert.ok(widths.blank > widths.filled && widths.filled > 0, 'empty paragraphs keep a usable target until typing');
   const cancelled = await insert(paragraph.id);
   assert.equal(cancelled.after.markdown, cancelled.before.markdown);
   await page.screenshot({ path: path.join(evidence, 'basic-style-picker.png') });

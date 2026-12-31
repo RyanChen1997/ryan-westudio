@@ -24,6 +24,7 @@ import { BlockControls } from './BlockControls.jsx';
 import { ArticleOutline } from './ArticleOutline.jsx';
 import { appearanceCSS } from './appearance.mjs';
 import { connectEditor } from './bridge.mjs';
+import { SwipeGalleries } from './SwipeGalleries.jsx';
 import { PhotoReplaceLayer } from './PhotoReplaceLayer.jsx';
 import { ProPromotion, ProPromotionTab } from './ProPromotion.jsx';
 
@@ -89,6 +90,7 @@ export default function EditorFrame() {
   const [status, setStatus] = useState('正在连接本地会话…'), [error, setError] = useState('');
   const [copyProgress, setCopyProgress] = useState(null);
   const clipboardCopy = useRef(null);
+  const [photoProgress, setPhotoProgress] = useState('');
   const [copying, setCopying] = useState(false), [layoutLocked, setLayoutLocked] = useState(false);
   const [night, setNight] = useState(false), [device, setDevice] = useState('desktop');
   const [panel, setPanel] = useState('templates');
@@ -284,6 +286,9 @@ export default function EditorFrame() {
             </Text>}
           </Section>
           <Section padding={0} className={night ? 'editor-body editor-hidden' : 'editor-body'}><EditorContent editor={editor} />
+            {!night && !layoutLocked && !promotionOpen && editor.isEditable &&
+              <SwipeGalleries api={api} snapshot={snapshot} replace={chooseImage}
+                execute={execute} onError={setError} onProgress={setPhotoProgress} />}
             {!night && !layoutLocked && !promotionOpen && editor.isEditable && <PhotoReplaceLayer editor={editor} snapshot={snapshot} onChoose={chooseImage} onPosition={execute} />}
           </Section>
           {night && <NightReading html={nightHTML} night />}
@@ -326,6 +331,7 @@ export default function EditorFrame() {
         <Section padding={0} className="inspector-footer">
           {image && <TextInput label="图注" isDisabled={layoutLocked} value={image.attrs.caption || ''} onChange={caption => execute({ type: 'replaceImage', nodeId: image.id, assetId: image.attrs.src.slice(6), caption })} width="100%" />}
           {error && <Text role="alert" className="editor-alert">{error}</Text>}
+          {photoProgress && <Text role="status" className="status-message">{photoProgress}</Text>}
           <Text role="status" aria-live="polite" className="status-message" data-failed={status.includes('失败') || status.includes('断开') || status.includes('未转存')}>
             {status}
           </Text>
@@ -336,7 +342,7 @@ export default function EditorFrame() {
               isIndeterminate={copyProgress.total < 2 && !copyProgress.done} />
           </Section>}
           <Section padding={0} className="output-actions" role="group" aria-label="公众号输出">
-            <Button label="复制到公众号" className="output-action" width="100%" variant="primary" icon={<Clipboard size={15} />} isLoading={copying} isDisabled={layoutLocked || copying} onClick={() => action(copy)} />
+            <Button label="复制到公众号" className="output-action" width="100%" variant="primary" icon={<Clipboard size={15} />} isLoading={copying} isDisabled={layoutLocked || copying || !!photoProgress} onClick={() => action(copy)} />
             <Section padding={0} className="pro-output">
               <Button label="推送到草稿箱" aria-describedby={proLabelId} className="output-action" width="100%" icon={<Send size={15} />} variant="secondary" aria-haspopup="dialog" isDisabled={layoutLocked || copying} onClick={() => setPromotionOpen(true)} />
               <Text id={proLabelId} className="pro-ribbon">Pro</Text>
@@ -345,7 +351,7 @@ export default function EditorFrame() {
         </Section>
       </Section>
     </Section>
-    <BlockControls onShowPro={() => setPromotionOpen(true)} api={api} snapshot={snapshot} disabled={layoutLocked || night || !editor.isEditable} onError={setError} />
+    <BlockControls onShowPro={() => setPromotionOpen(true)} api={api} snapshot={snapshot} disabled={layoutLocked || night || !!photoProgress || !editor.isEditable} onError={setError} />
     <ArticleOutline api={api} snapshot={snapshot} night={night} />
     <input ref={uploadRef} className="editor-hidden" aria-label="上传图片" type="file" disabled={layoutLocked} accept="image/png,image/jpeg,image/webp,image/gif" onChange={upload} onCancel={() => { uploadTarget.current = null; }} />
   </>);

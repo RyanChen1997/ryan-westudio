@@ -9,6 +9,17 @@ import { load } from 'cheerio';
 import { createEditorServer } from '../modules/editor/tools/server.mjs';
 import { semantics } from '../modules/editor/core/markdown.mjs';
 import { DEFAULT_TEMPLATE_ID, TECH_TEMPLATE_ID, getTemplate } from '../modules/templates/registry.mjs';
+async function expectedClipboard(html) {
+  const images = new Set(html.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/g));
+  for (const url of images) {
+    const image = sharp(Buffer.from(url.split(',')[1],'base64'));
+    if ((await image.stats()).isOpaque) {
+      const bytes = await image.jpeg({quality:82,mozjpeg:true}).toBuffer();
+      html = html.replaceAll(url, 'data:image/jpeg;base64,'+bytes.toString('base64'));
+    }
+  }
+  return html;
+}
 const project = await fs.mkdtemp(path.join(os.tmpdir(), 'wechat-browser-'));
 const evidence = process.env.EVIDENCE_DIR || await fs.mkdtemp(path.join(os.tmpdir(), 'wechat-browser-evidence-'));
 await fs.mkdir(evidence, { recursive: true });
@@ -245,8 +256,8 @@ try {
   assert.equal(exportRequests, 0, 'opening and editing must not run background export/validation');
   await click('复制到公众号');
   await page.waitForFunction(() => window.__clipboardHTML !== null);
-  const clipboard = await page.evaluate(() => window.__clipboardHTML); assert.ok(clipboard?.includes('data:image/png;base64,')); assert.doesNotMatch(clipboard, /<(script|style|iframe|form|svg|ul|ol|li)\b/i);
-  const exported = await request('export', { expectedRevision: current.revision }); assert.equal(exported.status, 200); assert.equal(exported.data.html, clipboard);
+  const clipboard = await page.evaluate(() => window.__clipboardHTML); assert.ok(clipboard?.includes('data:image/png;base64,')); assert.ok(clipboard.includes('data:image/jpeg;base64,')); assert.doesNotMatch(clipboard, /<(script|style|iframe|form|svg|ul|ol|li)\b/i);
+  const exported = await request('export', { expectedRevision: current.revision }); assert.equal(exported.status, 200); assert.equal(await expectedClipboard(exported.data.html), clipboard);
   assert.equal('validation' in exported.data, false);
   // Development-only visual contract: compare the live editor with the very HTML just copied.
   const compareView = html => page.evaluate(async html => {
@@ -451,11 +462,11 @@ try {
   });
   const latestClipboardExport = await request('export', { expectedRevision: (await snapshot()).revision });
   assert.equal(latestClipboardExport.status, 200);
-  assert.equal(load(actualClipboard, null, false).html(), load(latestClipboardExport.data.html, null, false).html());
+  assert.equal(load(actualClipboard, null, false).html(), load(await expectedClipboard(latestClipboardExport.data.html), null, false).html());
   const copied = load(actualClipboard);
   for (const text of ['准备：', 'y：']) assert.equal(copied('strong').filter((_i, el) => copied(el).text() === text).length, 1);
   assert.equal(copied('em').text().includes('xy：z'), true);
-  assert.match(actualClipboard, /GUI文字探针/); assert.match(actualClipboard, /data:image\/png;base64,/);
+  assert.match(actualClipboard, /GUI文字探针/); assert.match(actualClipboard, /data:image\/jpeg;base64,/); assert.match(actualClipboard, /data:image\/png;base64,/);
   await fs.writeFile(path.join(evidence, 'real-clipboard.html'), actualClipboard);
   assert.deepEqual(errors, []);
   await fs.writeFile(path.join(evidence, 'results.json'), JSON.stringify({ passed: true, revision: (await snapshot()).revision, pageErrors: errors, checks: ['GUI text/bold/page margin', 'reference palette and panel geometry', 'device/night display without revision', 'AI same page', 'stale revision', 'atomic failed batch', 'GUI undo/redo', 'save/refresh exact state', 'card/decorations', 'image insert/replace', 'copy latest state without validation or publication preview', 'template switch semantic retention and visual reset', 'mobile overflow', 'save failure/retry', 'no external requests', 'server restart/new hash token', 'disconnected edits rejected', 'Chromium actual clipboard write/read'], clipboard: 'Payload equality plus real Chromium clipboard write/read passed; not a WeChat paste test' }, null, 2));

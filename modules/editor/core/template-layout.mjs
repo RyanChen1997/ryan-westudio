@@ -105,15 +105,30 @@ function importedNodeView(node, _view, _getPos, descriptors) {
   for (let ancestor = contentDOM; ancestor && ancestor !== dom; ancestor = ancestor.parentElement) ancestor.removeAttribute('contenteditable');
   if (node.attrs.id) dom.dataset.nodeId = node.attrs.id;
   dom.dataset.articleNode = node.type.name;
+  // A portal beside the editable track keeps buttons out of its contentDOM and serializer.
+  let tools;
+  if (node.type.name === 'photoGroup' && node.attrs.layout === 'swipe') {
+    dom.dataset.swipeGallery = '';
+    contentDOM.tabIndex = 0;
+    tools = document.createElement('section');
+    tools.dataset.blockUi = '';
+    tools.contentEditable = 'false';
+    dom.append(tools);
+  }
   const signature = JSON.stringify(tree);
   return {
     dom, contentDOM,
+    stopEvent(event) { return !!tools?.contains(event.target); },
     update(current, nextDescriptors) {
       if (current.type !== node.type || current.attrs.id !== node.attrs.id) return false;
       const next = nextDescriptors.find(d => d.spec.articlePresentation)?.spec.articlePresentation;
       return !!next && signature === JSON.stringify(resolveTree(next.tree, next, liveImage));
     },
-    ignoreMutation(record) { return record.type !== 'selection' && (!contentDOM || !contentDOM.contains(record.target)); },
+    ignoreMutation(record) {
+      // Temporarily disabling scroll snap for a mouse drag is not an edit.
+      if (tools && record.target === contentDOM && record.type === 'attributes' && record.attributeName === 'style') return true;
+      return record.type !== 'selection' && (!contentDOM || !contentDOM.contains(record.target));
+    },
   };
 }
 

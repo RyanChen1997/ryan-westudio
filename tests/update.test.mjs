@@ -58,6 +58,10 @@ test('open updater preserves original checkout files in a backup and never repla
 test('OSS release checks and normal updates stay independent of explicit Pro conversion', async () => {
   const read = name => fs.readFile(new URL('../' + name, import.meta.url), 'utf8');
   const [guide, check, update] = await Promise.all(['AI_INSTALL.md', 'scripts/check-update.mjs', 'scripts/install-update.mjs'].map(read));
+  const skill = await read('SKILL.md');
+  assert.match(skill, /^description: .*升级到 Pro/m);
+  assert.match(skill, /跳过开源版版本检查/);
+  assert.ok(skill.indexOf('AI_INSTALL.md#转到-pro') < skill.indexOf('node scripts/check-update.mjs'));
   assert.match(guide, /upgrade --from/);
   assert.match(guide, /完整备份/);
   assert.doesNotMatch(check + update, /api\/cli|npx|westudio\.airyanchen\.cc/);
